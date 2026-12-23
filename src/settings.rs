@@ -1,0 +1,129 @@
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(default)]
+pub struct Settings {
+    pub name: String,
+    pub hotkey: String,
+    pub mic: String,
+    /// "hinglish" | "auto" | "en" | "hi"
+    pub language: String,
+    pub theme: String,
+    pub zoom: u32,
+    pub launch_at_login: bool,
+    pub show_bar: bool,
+    pub show_dock: bool,
+    pub sounds: bool,
+    pub mute_while_dictating: bool,
+    /// "bottom" | "left" | "right"
+    pub bar_position: String,
+    /// Days to keep dictation audio; 0 keeps none.
+    pub keep_audio_days: u32,
+    /// Free the model after ten idle minutes.
+    pub free_memory: bool,
+    pub cleanup: String,
+    pub styles: BTreeMap<String, String>,
+    pub spoken_punctuation: bool,
+    pub lists: bool,
+    pub trailing_space: bool,
+    pub setup_done: Vec<String>,
+    /// Cards above the Flow Bar.
+    pub suggestions: bool,
+    pub announcements: bool,
+    pub milestones: bool,
+    pub meeting_reminders: bool,
+    /// "last" | "new"
+    pub scratch_open: String,
+    /// Learn names the user corrects after a dictation.
+    pub auto_dictionary: bool,
+    pub email_signature: bool,
+    pub creator_mode: bool,
+    /// ⌥M starts and stops Notetaker.
+    pub note_shortcut: bool,
+    pub calendar: bool,
+    pub calendar_asked: bool,
+    pub next_meeting_in_bar: bool,
+    /// Apps offered under a note's Send menu.
+    pub connectors: Vec<String>,
+    pub file_tagging: bool,
+    pub code_project: String,
+    pub starred: bool,
+    pub tips_seen: Vec<String>,
+    pub last_tip: i64,
+    pub last_version: String,
+}
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            name: String::new(),
+            hotkey: "right_option".into(),
+            mic: "auto".into(),
+            language: "hinglish".into(),
+            theme: "dark".into(),
+            zoom: 100,
+            launch_at_login: false,
+            show_bar: true,
+            show_dock: true,
+            sounds: true,
+            mute_while_dictating: false,
+            bar_position: "bottom".into(),
+            keep_audio_days: 7,
+            free_memory: crate::native::ram_gb() <= 8,
+            cleanup: "light".into(),
+            styles: [("personal", "casual"), ("work", "formal"), ("email", "formal"), ("other", "formal")].map(|(a, b)| (a.into(), b.into())).into(),
+            spoken_punctuation: true,
+            lists: true,
+            trailing_space: true,
+            setup_done: vec![],
+            suggestions: true,
+            announcements: true,
+            milestones: true,
+            meeting_reminders: true,
+            scratch_open: "last".into(),
+            auto_dictionary: true,
+            email_signature: false,
+            creator_mode: false,
+            note_shortcut: true,
+            calendar: false,
+            calendar_asked: false,
+            next_meeting_in_bar: false,
+            connectors: vec![],
+            file_tagging: true,
+            code_project: String::new(),
+            starred: false,
+            tips_seen: vec![],
+            last_tip: 0,
+            last_version: String::new(),
+        }
+    }
+}
+fn file() -> std::path::PathBuf { crate::models::data_dir().join("settings.json") }
+pub fn load() -> Settings {
+    let mut s: Settings = std::fs::read(file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    if s.name.is_empty() { s.name = crate::native::first_name(); }
+    s
+}
+pub fn save(s: &Settings) {
+    let tmp = file().with_extension("tmp");
+    if std::fs::write(&tmp, serde_json::to_vec_pretty(s).unwrap_or_default()).is_ok() { let _ = std::fs::rename(tmp, file()); }
+}
+
+/// Which writing style applies in an app.
+pub fn category(bundle: &str) -> &'static str {
+    let b = bundle.to_lowercase();
+    let any = |l: &[&str]| l.iter().any(|x| b.contains(x));
+    if any(&["whatsapp", "telegram", "mobilesms", "discord", "instagram", "signal", "messenger"]) { "personal" }
+    else if any(&["slack", "teams", "zoom", "linear", "notion.id"]) { "work" }
+    else if any(&["com.apple.mail", "outlook", "spark", "superhuman", "airmail"]) { "email" }
+    else { "other" }
+}
+
+fn has(bundle: &str, l: &[&str]) -> bool { let b = bundle.to_lowercase(); l.iter().any(|x| b.contains(x)) }
+/// Cursor's bundle id is a generated one.
+const TAGGERS: &[&str] = &["todesktop.230313mzl4w4u92", "cursor", "windsurf", "codeium", "devin"];
+pub fn is_editor(bundle: &str) -> bool { tags_files(bundle) || has(bundle, &["com.microsoft.vscode", "dev.zed", "jetbrains", "com.apple.dt.xcode", "vscodium"]) }
+/// Editors whose chat understands "@file".
+pub fn tags_files(bundle: &str) -> bool { has(bundle, TAGGERS) }
+/// Apps where a surprise card could end up on a shared screen.
+pub fn presenting(bundle: &str) -> bool { has(bundle, &["zoom", "teams", "webex", "facetime", "keynote", "powerpoint", "quicktime", "obsproject"]) }

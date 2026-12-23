@@ -1,0 +1,19 @@
+# Push a tag such as v0.1.0 to build the app and draft a release with it.
+name: Release
+on:
+  push: { tags: ["v*"] }
+permissions: { contents: write }
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag matches Cargo.toml
+        run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+      - run: cargo test --release --locked
+      - run: scripts/bundle.sh
+      - run: scripts/dmg.sh
+      - name: Draft the release
+        run: gh release create "$GITHUB_REF_NAME" dist/*.dmg dist/*.sha256 --draft --generate-notes
+        env: { GH_TOKEN: "${{ github.token }}" }

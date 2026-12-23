@@ -1,0 +1,6 @@
+/target
+/.tools
+/dist
+/gen
+/.claude
+.DS_Store
