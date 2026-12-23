@@ -39,3 +39,8 @@ const belt = $('.belt div'); belt.innerHTML += belt.innerHTML;
 /* counts down to nothing */
 const n = $('#count'); let counted = false;
 new IntersectionObserver((e, o) => { if (!e[0].isIntersecting || counted || still.matches) return; counted = true; o.disconnect(); const t0 = performance.now(); const tick = (t) => { const p = Math.min(1, (t - t0) / 1500); n.textContent = Math.round(999 * (1 - p) ** 3); if (p < 1) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }, { threshold: 0.6 }).observe(n);
+
+// The film loops silently while it's on screen. A click pauses it, and reduced motion keeps the still.
+const film = $('.film video'); let paused = false; film.muted = true;
+const roll = (on) => (on && !paused && !still.matches ? film.play().catch(() => {}) : film.pause());
+near(film, roll); film.addEventListener('click', () => { paused = !film.paused; paused ? film.pause() : film.play(); });
