@@ -44,3 +44,23 @@ new IntersectionObserver((e, o) => { if (!e[0].isIntersecting || counted || stil
 const film = $('.film video'); let paused = false; film.muted = true;
 const roll = (on) => (on && !paused && !still.matches ? film.play().catch(() => {}) : film.pause());
 near(film, roll); film.addEventListener('click', () => { paused = !film.paused; paused ? film.pause() : film.play(); });
+
+// The footer logo wakes up as five dots, bounces like a voice, then settles into the W. Hover or tap to replay.
+{
+const beat = $('.beat'), bars = [...beat.children].map((el, i) => { const a = +el.getAttribute('y1'), b = +el.getAttribute('y2'), m = 217; return { el, wait: [140, 60, 0, 60, 140][i], keys: [[m, m], ...[[75, 45, 70], [130, 60, 95], [165, 135, 80], [115, 70, 110], [60, 125, 65]][i].map((h) => [m - h, m + h]), [a, b]] }; });
+const STEP = 430, soft = (p) => p * p * (3 - 2 * p), settle = (p) => 1 - (1 - p) ** 4; let run = 0;
+const dance = () => {
+  if (run || still.matches) return; const t0 = performance.now();
+  const tick = (t) => {
+    let busy = false;
+    for (const { el, wait, keys } of bars) {
+      const n = keys.length - 1, q = Math.max(0, t - t0 - wait) / STEP, i = Math.min(n - 1, Math.floor(q)), last = i === n - 1, p = Math.min(1, last ? (q - i) / 1.6 : q - i), k = last ? settle(p) : soft(p);
+      [0, 1].forEach((j) => el.setAttribute(j ? 'y2' : 'y1', keys[i][j] + (keys[i + 1][j] - keys[i][j]) * k)); if (!last || p < 1) busy = true;
+    }
+    run = busy ? requestAnimationFrame(tick) : 0;
+  };
+  run = requestAnimationFrame(tick);
+};
+new IntersectionObserver((e) => e[0].isIntersecting && dance(), { threshold: .5 }).observe(beat);
+$('.word').addEventListener('pointerenter', dance); $('.word').addEventListener('click', dance);
+}
