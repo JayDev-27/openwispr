@@ -132,6 +132,10 @@ fn screen() -> (NSRect, NSRect) {
 }
 
 const PAD: f64 = 4.0;
+/// How long the active pill is. It runs up and down when docked at a side.
+fn length(v: &View) -> f64 { if matches!(v, View::HandsFree | View::Note(_)) { 103.0 } else { 73.0 } }
+/// The creator label is showing next to the pill.
+fn labelled(v: &View) -> bool { matches!(v, View::Hold | View::HandsFree) && creator() }
 /// Size of the pill (or button cluster) for a state.
 fn want(v: &View, side: bool) -> (f64, f64) {
     match v {
@@ -141,17 +145,23 @@ fn want(v: &View, side: bool) -> (f64, f64) {
             // A card already says enough, so the tooltip makes room for it.
             if side { (29.0 + 6.0 + w, 106.0) } else if card::visible() { (164.0, 29.0) } else { (w.max(164.0), 33.0 + 4.0 + 29.0) }
         }
-        View::Hold | View::HandsFree if creator() => (label(CREATOR, 12.0, 500.0).size().width.ceil() + 26.0, 62.0),
-        View::Hold | View::Busy => (73.0, 30.0),
-        View::HandsFree | View::Note(_) => (103.0, 30.0),
+        View::Hold | View::HandsFree if creator() => {
+            let w = label(CREATOR, 12.0, 500.0).size().width.ceil() + 26.0;
+            if side { (30.0 + 6.0 + w, length(v)) } else { (w, 62.0) }
+        }
+        View::Hold | View::Busy | View::HandsFree | View::Note(_) => if side { (30.0, length(v)) } else { (length(v), 30.0) },
         View::Message(m) => (label(m, 13.0, 500.0).size().width.ceil() + 32.0, 32.0),
     }
 }
-/// The recording pill inside the view; the creator label sits above it.
-fn core(v: &View, w: f64, h: f64) -> NSRect {
-    if h < 60.0 { return r(PAD, PAD, w - 2.0 * PAD, h - 2.0 * PAD); }
-    let bw = if matches!(v, View::HandsFree) { 103.0 } else { 73.0 };
-    r((w - bw) / 2.0, h - PAD - 30.0, bw, 30.0)
+/// The recording pill inside the view. The creator label sits above it, or beside it at a side.
+fn core(v: &View, w: f64, h: f64, pos: &str) -> NSRect {
+    if !labelled(v) { return r(PAD, PAD, w - 2.0 * PAD, h - 2.0 * PAD); }
+    let n = length(v);
+    match pos {
+        "left" => r(PAD, PAD, 30.0, n),
+        "right" => r(w - PAD - 30.0, PAD, 30.0, n),
+        _ => r((w - n) / 2.0, h - PAD - 30.0, n, 30.0),
+    }
 }
 /// Hover buttons in view coordinates: (tooltip, mic, note, more). Note and more share one pill.
 fn cluster(w: f64, h: f64, pos: &str, hot: u8) -> (NSRect, [NSRect; 3]) {
@@ -204,7 +214,7 @@ fn set(v: View) {
     let Some(view) = with(|b| {
         if !matches!(v, View::Hold | View::HandsFree) || !matches!(b.state, View::Hold | View::HandsFree) { b.levels = [0.0; 13]; }
         // Clusters and text appear at full size; plain pills grow and shrink smoothly.
-        if matches!(v, View::Hover | View::Message(_)) || matches!(b.state, View::Hover | View::Message(_)) || goal.1 > 60.0 || b.size.1 > 60.0 { b.size = goal; }
+        if matches!(v, View::Hover | View::Message(_)) || matches!(b.state, View::Hover | View::Message(_)) || labelled(&v) || labelled(&b.state) { b.size = goal; }
         b.hot = 0;
         b.state = v;
         b.since = Instant::now();
@@ -262,17 +272,28 @@ fn draw(b: &Bar, w: f64, h: f64) {
         logo(18.0, 18.0, 15.0, &white);
         return;
     }
-    let body = core(&b.state, w, h);
+    let pos = dock();
+    let side = pos != "bottom";
+    let body = core(&b.state, w, h, &pos);
     let (cx, cy) = (body.origin.x + body.size.width / 2.0, body.origin.y + body.size.height / 2.0);
-    if matches!(b.state, View::Hold | View::HandsFree) && h > 60.0 {
-        pill(r(PAD, PAD, w - 2.0 * PAD, 26.0), &black, Some(&edge));
-        put(&label(CREATOR, 12.0, 500.0), w / 2.0, PAD + 13.0);
+    // A point this far along the pill from its middle, and whether the pill has grown enough for its buttons.
+    let at = |d: f64| if side { (cx, cy + d) } else { (cx + d, cy) };
+    let long = body.size.width.max(body.size.height);
+    if labelled(&b.state) {
+        let t = match pos.as_str() {
+            "left" => r(PAD + 36.0, cy - 13.0, w - 2.0 * PAD - 36.0, 26.0),
+            "right" => r(PAD, cy - 13.0, w - 2.0 * PAD - 36.0, 26.0),
+            _ => r(PAD, PAD, w - 2.0 * PAD, 26.0),
+        };
+        pill(t, &black, Some(&edge));
+        put(&label(CREATOR, 12.0, 500.0), t.origin.x + t.size.width / 2.0, t.origin.y + 13.0);
     }
-    let wave = |cx: f64, n: usize| {
+    let wave = |n: usize| {
         let from = (13 - n) / 2;
         for i in 0..n {
-            let bh = 2.0 + b.levels[from + i] as f64 * 16.0;
-            pill(r(cx + (i as f64 - (n as f64 - 1.0) / 2.0) * 3.6 - 1.0, cy - bh / 2.0, 2.0, bh), &white, None);
+            let l = 2.0 + b.levels[from + i] as f64 * 16.0;
+            let (x, y) = at((i as f64 - (n as f64 - 1.0) / 2.0) * 3.6);
+            pill(if side { r(x - l / 2.0, y - 1.0, l, 2.0) } else { r(x - 1.0, y - l / 2.0, 2.0, l) }, &white, None);
         }
     };
     match &b.state {
@@ -281,7 +302,6 @@ fn draw(b: &Bar, w: f64, h: f64) {
             pill(body, &grey(0.0, 0.45 + 0.55 * near), Some(&grey(1.0, 0.55 - 0.35 * near.min(1.0))));
         }
         View::Hover => {
-            let pos = dock();
             let (tip, q) = cluster(w, h, &pos, b.hot);
             if h > 60.0 {
                 pill(tip, &black, Some(&edge));
@@ -304,34 +324,43 @@ fn draw(b: &Bar, w: f64, h: f64) {
             let (x, y) = if pos == "bottom" { (x - 1.0, y) } else { (x, y - 1.0) };
             lines(&[&[(x - 4.0, y + 2.0), (x, y - 2.0), (x + 4.0, y + 2.0)]], 1.5, &grey(1.0, if b.hot == 2 { 1.0 } else { 0.6 }));
         }
-        View::Hold => { pill(body, &black, Some(&edge)); wave(cx, 13); }
+        View::Hold => { pill(body, &black, Some(&edge)); wave(13); }
         View::HandsFree => {
             pill(body, &black, Some(&edge));
-            if body.size.width < 90.0 { return; }
-            let (l, rr) = (body.origin.x + 15.0, body.origin.x + body.size.width - 15.0);
-            pill(r(l - 9.5, cy - 9.5, 19.0, 19.0), &grey(0.36, 1.0), None);
-            lines(&[&[(l - 3.0, cy - 3.0), (l + 3.0, cy + 3.0)], &[(l + 3.0, cy - 3.0), (l - 3.0, cy + 3.0)]], 1.6, &white);
-            pill(r(rr - 9.5, cy - 9.5, 19.0, 19.0), &white, None);
-            lines(&[&[(rr - 3.8, cy + 0.3), (rr - 1.0, cy + 3.0), (rr + 4.0, cy - 2.8)]], 1.7, &black);
-            wave(cx, 11);
+            if long < 90.0 { return; }
+            let (x, y) = at(15.0 - long / 2.0);
+            pill(r(x - 9.5, y - 9.5, 19.0, 19.0), &grey(0.36, 1.0), None);
+            lines(&[&[(x - 3.0, y - 3.0), (x + 3.0, y + 3.0)], &[(x + 3.0, y - 3.0), (x - 3.0, y + 3.0)]], 1.6, &white);
+            let (x, y) = at(long / 2.0 - 15.0);
+            pill(r(x - 9.5, y - 9.5, 19.0, 19.0), &white, None);
+            lines(&[&[(x - 3.8, y + 0.3), (x - 1.0, y + 3.0), (x + 4.0, y - 2.8)]], 1.7, &black);
+            wave(11);
         }
         View::Note(t) => {
             pill(body, &black, Some(&edge));
-            if w < 90.0 { return; }
+            if long < 90.0 { return; }
             let red = NSColor::colorWithSRGBRed_green_blue_alpha(0.98, 0.33, 0.3, 0.6 + 0.4 * (b.phase * 0.6).sin().abs());
-            pill(r(PAD + 13.0, cy - 4.0, 8.0, 8.0), &red, None);
+            let (x, y) = at(17.0 - long / 2.0);
+            pill(r(x - 4.0, y - 4.0, 8.0, 8.0), &red, None);
             let s = t.elapsed().as_secs();
-            put(&label(&format!("{}:{:02}", s / 60, s % 60), 13.0, 600.0), cx - 1.0, cy);
-            let x = w - PAD - 15.0;
-            pill(r(x - 9.5, cy - 9.5, 19.0, 19.0), &white, None);
+            let time = format!("{}:{:02}", s / 60, s % 60);
+            let mut text = label(&time, 13.0, 600.0);
+            // Upright digits have to fit across the narrow pill.
+            let wide = text.size().width;
+            if side && wide > 24.0 { text = label(&time, 13.0 * 24.0 / wide, 600.0); }
+            let (x, y) = at(-1.0);
+            put(&text, x, y);
+            let (x, y) = at(long / 2.0 - 15.0);
+            pill(r(x - 9.5, y - 9.5, 19.0, 19.0), &white, None);
             black.setFill();
-            NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(r(x - 3.2, cy - 3.2, 6.4, 6.4), 1.4, 1.4).fill();
+            NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(r(x - 3.2, y - 3.2, 6.4, 6.4), 1.4, 1.4).fill();
         }
         View::Busy => {
             pill(body, &black, Some(&edge));
             for i in 0..9 {
                 let a = 0.28 + 0.72 * (0.5 + 0.5 * (b.phase * 1.6 - i as f64 * 0.65).sin()).powi(3);
-                pill(r(cx + (i as f64 - 4.0) * 5.0 - 1.25, cy - 1.25, 2.5, 2.5), &grey(1.0, a), None);
+                let (x, y) = at((i as f64 - 4.0) * 5.0);
+                pill(r(x - 1.25, y - 1.25, 2.5, 2.5), &grey(1.0, a), None);
             }
         }
         View::Message(m) => { pill(body, &black, Some(&edge)); put(&label(m, 13.0, 500.0), cx, cy); }
@@ -389,11 +418,12 @@ fn release() {
             let (_, q) = cluster(w, h, &dock(), 0);
             if inside(p, q[0]) { app().send(Msg::HandsFree) } else if inside(p, q[1]) { app().send(Msg::Note) } else if inside(p, q[2]) { more() }
         }
-        View::HandsFree => {
-            let c = core(&state, w, h);
-            if p.y < c.origin.y { } else if p.x < c.origin.x + 30.0 { app().send(Msg::Cancel) } else if p.x > c.origin.x + c.size.width - 30.0 { app().send(Msg::Finish) }
+        View::HandsFree | View::Note(_) => {
+            let c = core(&state, w, h, &dock());
+            if !inside(p, r(c.origin.x - PAD, c.origin.y - PAD, c.size.width + 2.0 * PAD, c.size.height + 2.0 * PAD)) { return; }
+            let (d, long) = if dock() == "bottom" { (p.x - c.origin.x, c.size.width) } else { (p.y - c.origin.y, c.size.height) };
+            if d > long - 30.0 { app().send(Msg::Finish) } else if d < 30.0 && matches!(state, View::HandsFree) { app().send(Msg::Cancel) }
         }
-        View::Note(_) => if p.x > w - PAD - 30.0 { app().send(Msg::Finish) },
         View::Idle => set(View::Hover),
         _ => {}
     }
@@ -523,10 +553,11 @@ pub fn create() {
 
 /// Render every state to PNG files, for checking the design without touching the screen.
 pub fn snapshots(dir: &std::path::Path) {
-    let states = [("idle", View::Idle), ("hover-note", View::Hover), ("hover", View::Hover), ("hold", View::Hold), ("handsfree", View::HandsFree), ("note", View::Note(Instant::now() - Duration::from_secs(74))), ("busy", View::Busy), ("message", View::Message("Didn't catch that".into()))];
+    let states = [("idle", View::Idle), ("hover-note", View::Hover), ("hover", View::Hover), ("hold", View::Hold), ("handsfree", View::HandsFree), ("note", View::Note(Instant::now() - Duration::from_secs(74))), ("long", View::Note(Instant::now() - Duration::from_secs(3754))), ("busy", View::Busy), ("creator", View::HandsFree), ("message", View::Message("Didn't catch that".into()))];
     for pos in ["bottom", "left", "right"] {
         app().settings.write().bar_position = pos.into();
         for (name, v) in &states {
+            app().settings.write().creator_mode = *name == "creator";
             set(v.clone());
             with(|b| { b.size = want(v, pos != "bottom"); b.levels = [0.1, 0.25, 0.5, 0.35, 0.8, 0.95, 0.7, 1.0, 0.6, 0.75, 0.4, 0.2, 0.1]; b.phase = 2.0; if *name == "hover-note" { b.hot = 1; } });
             place();

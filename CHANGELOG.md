@@ -4,7 +4,8 @@ Notable changes to Open Wispr. Versions follow [Semantic Versioning](https://sem
 
 ## [0.1.1] - 2026-12-24
 
-- A new logo: five sound bars that step into a W. The app is otherwise the same
+- A new logo: five sound bars that step into a W
+- The Flow Bar stands upright while you dictate, record or wait when it's docked at the left or right
 
 ## [0.1.0] - 2026-12-24
 
