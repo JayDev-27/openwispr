@@ -10,21 +10,21 @@ use whisper_rs::{
 };
 
 pub const RATE: usize = 16_000;
+/// Speech needed to tell English from Hindi.
+pub const TELLS: usize = RATE * 5 / 2;
 
 /// What the user speaks, and therefore which model and script we use.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lang {
     /// English + Hindi + mixed speech, written in Roman letters.
     Hinglish,
-    /// English or Hindi, detected per dictation; Hindi in Devanagari.
-    Auto,
     English,
+    /// Hindi in Devanagari. Sentences spoken in English stay in English.
     Hindi,
 }
 impl Lang {
     pub fn parse(s: &str) -> Lang {
         match s {
-            "auto" => Lang::Auto,
             "en" => Lang::English,
             "hi" => Lang::Hindi,
             _ => Lang::Hinglish,
@@ -110,15 +110,18 @@ impl Engine {
         Some(((first * FRAME).saturating_sub(pad), ((last + 1) * FRAME + pad).min(audio.len())))
     }
 
-    /// Decide between English and Hindi from the first seconds of speech.
+    /// With Hindi chosen, notice a sentence spoken in English. A short phrase is always Hindi: a
+    /// second or two of speech is too little to tell ("haan, theek hai" was heard as English).
     pub fn detect(&self, audio: &[f32]) -> Result<&'static str> {
+        if audio.len() < TELLS { return Ok("hi"); }
         let mut slot = self.loaded.lock();
         let l = slot.as_mut().ok_or_else(|| anyhow!("model not loaded"))?;
         l.state.pcm_to_mel(audio, 4)?;
         let (_, probs) = l.state.lang_detect(0, 4)?;
         let p = |c: &str| whisper_rs::get_lang_id(c).and_then(|i| probs.get(i as usize).copied()).unwrap_or(0.0);
-        // Spoken Hindi and Urdu are the same to the detector; count both as Hindi.
-        Ok(if p("hi") + p("ur") > p("en") { "hi" } else { "en" })
+        // Spoken Hindi and Urdu are the same to the detector; count both as Hindi. The user chose
+        // Hindi, so English has to be clearly ahead.
+        Ok(if 2.0 * (p("hi") + p("ur")) > p("en") { "hi" } else { "en" })
     }
 
     /// Transcribe up to ~28 s of 16 kHz mono audio. Empty string when there is no speech.
@@ -132,8 +135,7 @@ impl Engine {
         pcm.resize((pcm.len() + RATE / 4).max(RATE + RATE / 10), 0.0);
         let code = match lang {
             Lang::Hinglish | Lang::English => "en", // the Hinglish model was trained with the "en" tag
-            Lang::Hindi => "hi",
-            Lang::Auto => match detected {
+            Lang::Hindi => match detected {
                 Some(c) => c,
                 None => self.detect(&pcm)?,
             },

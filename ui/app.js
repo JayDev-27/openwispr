@@ -23,10 +23,9 @@ let ui = { notesTab: 'today', find: null, limit: 100, tab: 'personal', q: null, 
 let player;
 
 const LANGS = {
-  hinglish: ['English · Hinglish', 'Hindi, English and both mixed, in Roman letters'],
-  auto: ['English · Hindi', 'Detects each one; Hindi in Devanagari (हिन्दी)'],
-  en: ['English', 'English only'],
-  hi: ['Hindi', 'Hindi only, in Devanagari (हिन्दी)'],
+  en: ['English', 'Hello, how are you?'],
+  hi: ['Hindi', 'नमस्ते, कैसे हो?'],
+  hinglish: ['Hinglish', 'Yaar, meeting kab hai?'],
 };
 const key = () => B.keys.find((k) => k.id === B.settings.hotkey) || B.keys[0];
 const kbd = () => `<span class="kbd">${esc(key().symbol)} ${esc(key().label)}</span>`;
@@ -221,7 +220,7 @@ const calBtn = (i) => (B.settings.calendar && B.calendar === 3 ? (B.calendars[i]
 const sendBtn = (k) => (B.settings.connectors.includes(k) ? act('connector', k, 'Disconnect', 'line') : act('connector', k, 'Connect', 'line'));
 const mcpBtn = (k, n) => (B.mcp.includes(k) ? yes('Added') : act('mcp', k, `Add to ${n}`, 'line'));
 const SETS = {
-  general: ['General', 'sliders-horizontal', () => `<div class="card set">${change('hotkey', 'Shortcuts', `Hold ${kbd()} and speak. Double-tap to go hands-free.`)}${change('mics', 'Microphone', micName())}${change('langs', 'My languages', LANGS[B.settings.language][0])}
+  general: ['General', 'sliders-horizontal', () => `<div class="card set">${change('hotkey', 'Shortcuts', `Hold ${kbd()} and speak. Double-tap to go hands-free.`)}${change('mics', 'Microphone', micName())}${change('langs', 'Language', LANGS[B.settings.language][0])}
     ${pick('theme', 'Theme', THEMES[B.settings.theme][0], THEMES[B.settings.theme][1])}${pick('zoom', 'Zoom', B.settings.zoom + '%', '', 'Make text and controls bigger or smaller')}</div>`],
   system: ['System', 'laptop', () => `<h2 style="margin-top:0">App settings</h2><div class="card set">${sw('launch_at_login', 'Launch app at login')}${sw('show_bar', 'Show Flow Bar at all times')}${pick('bar_position', 'Flow Bar position', { bottom: 'Bottom', left: 'Left', right: 'Right' }[B.settings.bar_position], '', 'You can also drag it')}${sw('show_dock', 'Show app in dock')}</div>
     <h2>Sound</h2><div class="card set">${sw('sounds', 'Dictation and notification sounds')}${sw('mute_while_dictating', 'Mute all audio while dictating', 'Off means your music plays on, untouched.')}</div>

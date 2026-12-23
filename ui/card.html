@@ -46,6 +46,10 @@ p b { color: #1a1a1a; font-weight: 600; }
 .dark .row { justify-content: flex-end; } .dark .off { display: none; } .dark #left { background: #fff; opacity: .25; }
 .dark .go { background: #fffef0; color: #1a1a1a; order: 2; } .dark .go:hover { background: #fff; } .dark .later { color: #fff; } .dark .later:hover { background: #1e1e1e; }
 
+.said p { max-height: 132px; overflow-y: auto; margin-top: 8px; font-size: 14.5px; color: #d9d6cf; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; cursor: text; }
+.said p::-webkit-scrollbar { width: 6px; } .said p::-webkit-scrollbar-thumb { background: #3a3a3a; border-radius: 9px; }
+.said .go { min-width: 92px; justify-content: center; }
+
 /* scenes */
 .key { min-width: 46px; height: 46px; padding: 0 12px; border-radius: 12px; background: #fff; display: inline-grid; place-items: center; font-weight: 650; font-size: 17px; box-shadow: 0 4px 0 #d9d4c8, 0 8px 16px rgb(0 0 0 / .1); }
 .keys { display: flex; gap: 10px; }
@@ -85,7 +89,7 @@ p b { color: #1a1a1a; font-weight: 600; }
 <body>
 <script>
 const C = window.CARD || null;
-const card = C || (() => { const q = new URLSearchParams(location.search); return { kind: q.get('kind') || 'star', key: 'Opt →', data: { n: 10000, unit: 'words', line: 'All spoken, never typed.', title: 'Weekly sync', start: Date.now() + 6e4, version: '0.1.0' } }; })();
+const card = C || (() => { const q = new URLSearchParams(location.search); return { kind: q.get('kind') || 'star', key: 'Opt →', data: { n: 10000, unit: 'words', line: 'All spoken, never typed.', title: 'Weekly sync', start: Date.now() + 6e4, version: '0.1.0', text: q.get('text') || 'Yaar, meeting kal subah 10 baje shift kar do and please send me the final deck before that.' } }; })();
 const say = (m) => window.webkit?.messageHandlers?.card?.postMessage(m);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const many = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
@@ -108,15 +112,16 @@ const CARDS = {
   move: ['Put me where you like', 'Drag the Flow Bar to the left, right or bottom of your screen.', ['Got it', 'close'], () => '<div class="mac"><s></s><s></s><s></s><b></b></div>', ['#e8eefb', '#b5c9f5', '#c9efe6']],
   paste: ['Say it once, paste it twice', 'Drop your last dictation anywhere with <b>⌃⌘V</b>. Your clipboard stays as it was.', ['Got it', 'close'], () => `<div class="keys">${['⌃', '⌘', 'V'].map((k, i) => `<span class="key press" style="--n:${i}">${k}</span>`).join('')}</div>`, ['#eef6e6', '#cbe6a9', '#b9e4dd']],
   mcp: ['Ask your AI about a meeting', 'Let Claude, Cursor and others read your notes. Your dictations stay private.', ['Connect an app', 'go:settings/mcp'], () => `<div class="flow"><span class="chip">📝 Notes</span><span class="dots">${many(4, (i) => `<i style="--n:${i}"></i>`)}</span><span class="spark">${spark}</span></div>`, ['#fbefe6', '#f7c6a4', '#e3d2f7']],
-  languages: ['Mix languages freely', 'Speak English, Hindi or Hinglish in one breath. No switching needed.', ['Choose languages', 'go:settings/general'], () => '<div class="swap three"><span class="chip" style="--n:0">Hello, how are you?</span><span class="chip" style="--n:1">नमस्ते, कैसे हो?</span><span class="chip" style="--n:2">Yaar, meeting kab hai?</span></div>', ['#fff1e0', '#ffcf8f', '#b9e4c9']],
+  languages: ['English, Hindi or Hinglish', 'Pick how you speak. Hinglish lets you mix both in one breath.', ['Choose a language', 'go:settings/general'], () => '<div class="swap three"><span class="chip" style="--n:0">Hello, how are you?</span><span class="chip" style="--n:1">नमस्ते, कैसे हो?</span><span class="chip" style="--n:2">Yaar, meeting kab hai?</span></div>', ['#fff1e0', '#ffcf8f', '#b9e4c9']],
   calendar: ['Connect your calendar', 'See your upcoming meetings, and get notes that are named after them', ['<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4M16 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/><rect width="18" height="18" x="3" y="4" rx="2"/></svg>Connect calendar', 'calendar'], () => '', ['#000', '#000', '#000'], 'Not now'],
+  copy: ['No text box selected', esc(card.data.text), ['Copy', 'copy'], () => '', ['#000', '#000', '#000'], 'Dismiss'],
   milestone: ['Look at you go', esc(card.data.line), ['See your insights', 'go:insights'], () => `<div class="num"><span id="n">0</span><small>${esc(card.data.unit)}</small></div>${confetti()}`, ['#f3f0fb', '#dcc4f5', '#ffdf9e']],
   news: [`Welcome to ${esc(card.data.version)}`, 'Open Wispr was updated. Here’s everything that’s new.', ['What’s new', 'link:releases'], () => `<span class="spark">${spark}</span>`, ['#eef0fd', '#c0c8ff', '#ffd0e6']],
   meeting: [esc(card.data.title), `Starts at ${day.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Want notes for this one?`, ['Start Notetaker', 'note'], () => `<div class="cal"><small>${day.toLocaleDateString('en', { month: 'short' }).toUpperCase()}</small>${day.getDate()}</div>`, ['#e9f1fb', '#b5d2f5', '#ffd3d0']],
 };
 const [title, text, go, art, [tint, g1, g2], later] = CARDS[card.kind] || CARDS.star;
-const tip = !['calendar', 'milestone', 'news', 'meeting'].includes(card.kind), life = card.kind === 'meeting' ? 45 : card.kind === 'calendar' ? 60 : 14;
-document.body.insertAdjacentHTML('beforeend', `<div id="card" role="dialog" aria-label="${esc(title)}" class="${card.kind === 'calendar' ? 'dark' : ''}" style="--life:${life}s">
+const tip = !['calendar', 'milestone', 'news', 'meeting', 'copy'].includes(card.kind), life = card.kind === 'meeting' ? 45 : card.kind === 'copy' ? 20 : card.kind === 'calendar' ? 60 : 14;
+document.body.insertAdjacentHTML('beforeend', `<div id="card" role="dialog" aria-label="${esc(title)}" class="${{ calendar: 'dark', copy: 'dark said' }[card.kind] || ''}" style="--life:${life}s">
   <button class="x" data-m="close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
   <div id="art" aria-hidden="true" style="--tint:${tint};--g1:${g1};--g2:${g2}">${art()}</div>
   <div class="body"><h1>${title}</h1><p>${text}</p><div class="row"><button class="go" data-m="${go[1]}">${go[0]}</button>${go[1] === 'close' ? '' : `<button class="later" data-m="close">${later || 'Later'}</button>`}${tip ? '<button class="off" data-m="mute">Turn off tips</button>' : ''}</div></div>
@@ -124,7 +129,17 @@ document.body.insertAdjacentHTML('beforeend', `<div id="card" role="dialog" aria
 const el = document.getElementById('card');
 let gone = false;
 function leave(m) { if (gone) return; gone = true; el.classList.add('out'); setTimeout(() => say(m), 190); }
-document.onclick = (e) => { const b = e.target.closest('[data-m]'); if (b) leave(b.dataset.m); };
+document.onclick = (e) => {
+  const b = e.target.closest('[data-m]');
+  if (!b || gone) return;
+  if (b.dataset.m !== 'copy') return leave(b.dataset.m);
+  if (b.classList.contains('done')) return;
+  say('copy');
+  b.classList.add('done');
+  b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.500 4.500L19 7.500"/></svg>Copied';
+  b.setAttribute('aria-live', 'polite');
+  setTimeout(() => leave('close'), 900);
+};
 let left = life * 1000, last = performance.now();
 setInterval(() => { const t = performance.now(); if (!el.matches(':hover')) left -= t - last; last = t; if (left < 0 && C) leave('close'); }, 200);
 const n = document.getElementById('n');

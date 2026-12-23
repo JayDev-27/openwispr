@@ -27,7 +27,7 @@ Private dictation for Mac in English, Hindi and Hinglish. Free, open source, and
 - 🔒 **Your voice stays on your Mac.** Whisper runs on your own GPU. No account, no server, no word limit.
 - 🎧 **Your music plays on.** Some dictation tools dip or degrade playback. Open Wispr leaves the volume and audio quality alone.
 - ⚡ **It keeps up with you.** Speech is transcribed while you talk, so there's little left to do when you let go.
-- 🗣️ **It speaks Hinglish.** Mix English and Hindi in one sentence, in Roman letters or Devanagari.
+- 🗣️ **It speaks Hinglish.** Mix English and Hindi in one sentence, or choose plain English or Hindi in Devanagari.
 
 ## 🎬 Meet the Flow Bar
 
@@ -117,8 +117,8 @@ flowchart LR
 
 | Languages | Model | Memory in use |
 | --- | --- | --- |
-| English and Hinglish, in Roman letters | [Whisper Hindi2Hinglish Apex](https://huggingface.co/Oriserve/Whisper-Hindi2Hinglish-Apex) | about 0.8 GB |
-| English and Hindi, in Devanagari | [Whisper large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo) | similar |
+| Hinglish, in Roman letters | [Whisper Hindi2Hinglish Apex](https://huggingface.co/Oriserve/Whisper-Hindi2Hinglish-Apex) | about 0.8 GB |
+| English, or Hindi in Devanagari | [Whisper large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo) | similar |
 
 <details>
 <summary><b>Why doesn't it disturb music?</b></summary>

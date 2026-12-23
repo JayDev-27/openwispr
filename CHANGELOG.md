@@ -2,6 +2,13 @@
 
 Notable changes to Open Wispr. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.2] - 2026-12-24
+
+- Dictating with no text box selected shows a card with your text and a Copy button
+- Dictating with a Finder window in front no longer saves the text as a file there
+- Language is now one plain choice: English, Hindi or Hinglish
+- Short Hindi phrases are no longer mistaken for English
+
 ## [0.1.1] - 2026-12-24
 
 - A new logo: five sound bars that step into a W

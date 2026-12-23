@@ -24,7 +24,7 @@
 #setup .ok { display: flex; align-items: center; gap: 8px; color: var(--mint); font-weight: 600; } #setup .ok .i { animation: su-pop .45s cubic-bezier(.2, 1.7, .4, 1) both; } @keyframes su-pop { from { transform: scale(0); } }
 #setup .tipline { color: var(--ink2); padding: 11px 14px; border-radius: 11px; background: var(--soft); line-height: 1.5; }
 #setup .cap { display: inline-block; padding: 1px 8px; border-radius: 7px; background: var(--soft); border: 1px solid var(--line); border-bottom-width: 2px; font-weight: 600; white-space: nowrap; }
-#setup .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#setup .opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 #setup .opt { text-align: left; padding: 15px; border-radius: 14px; background: var(--card); border: 1.5px solid var(--line); display: grid; gap: 5px; align-content: start; transition: border-color .2s; } #setup .opt:hover { border-color: var(--toggle-off); }
 #setup .opt[aria-checked=true] { border-color: var(--ink); } #setup .opt b { font-weight: 600; } #setup .opt span { font-size: 13px; color: var(--ink2); } #setup .opt small { color: var(--mute); margin-top: 4px; }
 #setup .opts + * { margin-top: 14px; } #setup .load .prog { margin: 0 0 7px; } #setup .load span { font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; } #setup .tipline + .load { margin-top: 12px; }

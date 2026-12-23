@@ -85,6 +85,53 @@ impl Field {
     pub fn text(&self) -> Option<String> { Self::string(self.0, "AXValue").filter(|t| t.len() < 60_000) }
 }
 
+/// Where dictated text would land.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Spot {
+    Text,
+    /// Nothing here takes text, so don't paste at all.
+    Nowhere,
+    /// The app won't say, or a web page has focus. Pasting is harmless and may still work.
+    Unsure,
+}
+fn judge(role: Option<&str>, takes_text: bool) -> Spot {
+    match role.unwrap_or("") {
+        "AXTextField" | "AXTextArea" | "AXComboBox" | "AXSearchField" => Spot::Text,
+        // Browsers also call buttons and radio buttons writable; only trust it on containers.
+        "AXGroup" | "AXWebArea" | "AXStaticText" | "AXScrollArea" if takes_text => Spot::Text,
+        "AXList" | "AXOutline" | "AXTable" | "AXBrowser" | "AXRow" | "AXCell" | "AXImage" | "AXButton" | "AXPopUpButton" | "AXMenuButton" | "AXCheckBox" | "AXRadioButton" | "AXRadioGroup" | "AXSlider" | "AXTabGroup" | "AXToolbar" => Spot::Nowhere,
+        _ => Spot::Unsure,
+    }
+}
+/// What has the keyboard focus in the app in front. The first call also wakes the accessibility
+/// tree that browsers keep switched off, so ask once when a dictation starts.
+pub fn spot() -> Spot {
+    extern "C" {
+        fn AXUIElementCreateApplication(pid: i32) -> *const c_void;
+        fn AXUIElementSetMessagingTimeout(e: *const c_void, s: f32) -> i32;
+        fn AXUIElementIsAttributeSettable(e: *const c_void, a: *const NSString, v: *mut u8) -> i32;
+        fn AXUIElementSetAttributeValue(e: *const c_void, a: *const NSString, v: *const AnyObject) -> i32;
+    }
+    unsafe {
+        let ws: Retained<AnyObject> = msg_send![class!(NSWorkspace), sharedWorkspace];
+        let front: Option<Retained<AnyObject>> = msg_send![&ws, frontmostApplication];
+        let Some(front) = front else { return Spot::Unsure };
+        let pid: i32 = msg_send![&front, processIdentifier];
+        let app = Field(AXUIElementCreateApplication(pid));
+        AXUIElementSetMessagingTimeout(app.0, 0.25);
+        let Some(f) = Field::get(app.0, "AXFocusedUIElement").map(Field) else {
+            // Electron apps answer once asked this way.
+            let yes: Retained<AnyObject> = msg_send![class!(NSNumber), numberWithBool: true];
+            AXUIElementSetAttributeValue(app.0, &*NSString::from_str("AXManualAccessibility"), &*yes);
+            return Spot::Unsure;
+        };
+        AXUIElementSetMessagingTimeout(f.0, 0.25);
+        let mut w = 0u8;
+        AXUIElementIsAttributeSettable(f.0, &*NSString::from_str("AXSelectedText"), &mut w);
+        judge(Field::string(f.0, "AXRole").as_deref(), w != 0)
+    }
+}
+
 /// Ask for a folder. Main thread; returns when the user has chosen.
 pub fn choose_folder() -> Option<String> {
     unsafe {
@@ -203,5 +250,20 @@ pub fn paste_done() {
             let now: isize = msg_send![&pb, changeCount];
             if now == n { restore(&pb, &saved); } // the user copied something else meanwhile: leave it
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn finds_text_boxes() {
+        assert_eq!(judge(Some("AXTextArea"), true), Spot::Text);
+        assert_eq!(judge(Some("AXTextField"), false), Spot::Text); // password fields don't report themselves writable
+        assert_eq!(judge(Some("AXGroup"), true), Spot::Text); // rich text editor on a web page
+        assert_eq!(judge(Some("AXWebArea"), false), Spot::Unsure);
+        assert_eq!(judge(Some("AXRadioButton"), true), Spot::Nowhere);
+        assert_eq!(judge(Some("AXList"), false), Spot::Nowhere);
+        assert_eq!(judge(None, false), Spot::Unsure);
     }
 }

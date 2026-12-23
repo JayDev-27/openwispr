@@ -2,9 +2,10 @@
 use crate::audio::{self, MuteGuard, Recorder};
 use crate::bar::{self, View};
 use crate::db::Dictation;
-use crate::engine::{next_cut, Lang, RATE};
+use crate::engine::{next_cut, Lang, RATE, TELLS};
 use crate::hotkey::{self, Key};
-use crate::{app, calendar, code, models, native, settings, text, tips, tray};
+use crate::native::Spot;
+use crate::{app, calendar, card, code, models, native, settings, text, tips, tray};
 use parking_lot::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
@@ -101,10 +102,25 @@ fn step(active: Option<Active>, msg: Option<Msg>) -> Option<Active> {
 
 fn paste_last() {
     match app().db.last_text() {
-        Some(t) if native::accessibility() => type_out(t),
+        Some(t) if native::accessibility() => { put(t, &native::frontmost().0); }
         Some(t) => { on_main(move || native::copy(&t)); report(View::Message("Copied. Allow Accessibility to auto-paste".into())); }
         None => report(View::Message("Nothing dictated yet".into())),
     }
+}
+/// Type the text where the cursor is. When there's no text box to type into, offer it on a card
+/// instead. True when it went into a text box.
+fn put(t: String, bundle: &str) -> bool {
+    let mut at = native::spot();
+    // The app in front may only just have woken up.
+    for _ in 0..3 { if at != Spot::Unsure { break } std::thread::sleep(Duration::from_millis(40)); at = native::spot(); }
+    if at == Spot::Unsure {
+        // Finder would save the text as a file on the desktop.
+        if bundle == "com.apple.finder" { at = Spot::Nowhere } else if settings::hides_focus(bundle) || !app().settings.read().onboarded { at = Spot::Text }
+    }
+    if at != Spot::Nowhere { type_out(t.clone()); }
+    if at == Spot::Text { return true; }
+    card::copy(t.trim_end());
+    false
 }
 /// Paste into the focused app, then put the clipboard back.
 fn type_out(t: String) {
@@ -213,6 +229,7 @@ impl Job {
     /// Works while the user is still speaking, so little is left when the key is released.
     fn transcribe(&self) -> anyhow::Result<Option<String>> {
         let e = &app().engine;
+        if !self.note && native::accessibility() { std::thread::spawn(native::spot); }
         e.ensure(self.lang)?;
         let prompt = prompt(self.lang);
         let mut parts: Vec<String> = vec![];
@@ -224,8 +241,8 @@ impl Job {
             if self.ctl.cancel.load(Ordering::Acquire) { return Ok(None); }
             let done = self.ctl.done.load(Ordering::Acquire);
             let seg: Vec<f32> = self.samples.lock()[start..].to_vec();
-            if self.lang == Lang::Auto && detected.is_none() && seg.len() > 2 * RATE {
-                if let Some((a, b)) = e.speech_bounds(&seg) { if b - a > RATE { detected = Some(e.detect(&seg[a..b])?); } }
+            if self.lang == Lang::Hindi && detected.is_none() && seg.len() > TELLS {
+                if let Some((a, b)) = e.speech_bounds(&seg) { if b - a > TELLS { detected = Some(e.detect(&seg[a..b])?); } }
             }
             if let Some(n) = next_cut(&seg, done) {
                 let t = match guess.take() {
@@ -283,10 +300,11 @@ impl Job {
             report(View::Message("Didn't catch that".into()));
             return;
         }
+        let mut typed = true;
         if native::accessibility() {
-            type_out(out.clone());
             report(View::Idle);
-            if app().settings.read().auto_dictionary { let t = out.clone(); std::thread::spawn(move || learn(&t)); }
+            typed = put(out.clone(), &native::frontmost().0);
+            if typed && app().settings.read().auto_dictionary { let t = out.clone(); std::thread::spawn(move || learn(&t)); }
         } else {
             let t = out.trim_end().to_string();
             on_main(move || native::copy(&t));
@@ -295,7 +313,7 @@ impl Job {
         let latency = released.elapsed().as_millis() as i64;
         store(&self.samples.lock(), out.trim_end(), "ok", self.ts, ms, latency, &self.target.1);
         tray::refresh();
-        if app().settings.read().onboarded { tips::after_dictation(); }
+        if typed && app().settings.read().onboarded { tips::after_dictation(); }
     }
 }
 

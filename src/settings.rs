@@ -7,7 +7,7 @@ pub struct Settings {
     pub name: String,
     pub hotkey: String,
     pub mic: String,
-    /// "hinglish" | "auto" | "en" | "hi"
+    /// "en" | "hi" | "hinglish"
     pub language: String,
     pub theme: String,
     pub zoom: u32,
@@ -104,6 +104,7 @@ impl Default for Settings {
 fn file() -> std::path::PathBuf { crate::models::data_dir().join("settings.json") }
 pub fn load() -> Settings {
     let mut s: Settings = std::fs::read(file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    if s.language == "auto" { s.language = "hi".into(); } // 0.1.1 and earlier had a separate "English · Hindi"
     if s.name.is_empty() { s.name = crate::native::first_name(); }
     s
 }
@@ -128,5 +129,7 @@ const TAGGERS: &[&str] = &["todesktop.230313mzl4w4u92", "cursor", "windsurf", "c
 pub fn is_editor(bundle: &str) -> bool { tags_files(bundle) || has(bundle, &["com.microsoft.vscode", "dev.zed", "jetbrains", "com.apple.dt.xcode", "vscodium"]) }
 /// Editors whose chat understands "@file".
 pub fn tags_files(bundle: &str) -> bool { has(bundle, TAGGERS) }
+/// Apps that take text but never tell macOS where the cursor is.
+pub fn hides_focus(bundle: &str) -> bool { is_editor(bundle) || has(bundle, &["kitty", "alacritty", "wezterm", "ghostty", "warp", "hyper", "sublimetext", "emacs", "com.microsoft.rdc", "parallels", "vmware", "utmapp"]) }
 /// Apps where a surprise card could end up on a shared screen.
 pub fn presenting(bundle: &str) -> bool { has(bundle, &["zoom", "teams", "webex", "facetime", "keynote", "powerpoint", "quicktime", "obsproject"]) }

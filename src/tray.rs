@@ -8,7 +8,7 @@ use tauri::Wry;
 
 static TRAY: Mutex<Option<TrayIcon<Wry>>> = Mutex::new(None);
 static SHOWN: Mutex<String> = Mutex::new(String::new());
-const LANGS: &[(&str, &str)] = &[("hinglish", "English · Hinglish"), ("auto", "English · Hindi"), ("en", "English"), ("hi", "Hindi")];
+const LANGS: &[(&str, &str)] = &[("en", "English"), ("hi", "Hindi"), ("hinglish", "Hinglish")];
 
 fn menu(a: &App, last: bool, mics: &[audio::Mic]) -> tauri::Result<Menu<Wry>> {
     let (h, s) = (&a.handle, a.settings.read().clone());
@@ -25,7 +25,7 @@ fn menu(a: &App, last: bool, mics: &[audio::Mic]) -> tauri::Result<Menu<Wry>> {
         &item("updates", "Check for updates…", true, None)?, &sep()?,
         &item("paste", "Paste last transcript", last, Some("Ctrl+Cmd+V"))?, &sep()?,
         &item("shortcuts", "Shortcuts", true, None)?,
-        &Submenu::with_items(h, "Microphone", true, &refs(&m))?, &Submenu::with_items(h, "Languages", true, &refs(&l))?, &sep()?,
+        &Submenu::with_items(h, "Microphone", true, &refs(&m))?, &Submenu::with_items(h, "Language", true, &refs(&l))?, &sep()?,
         &item("help", "Help center", true, None)?, &item("support", "Talk to support", true, Some("Cmd+/"))?, &item("feedback", "Share feedback", true, None)?, &sep()?,
         &tick("next".into(), "Show next meeting in menu bar", s.next_meeting_in_bar)?,
         &item("quit", "Quit Open Wispr", true, Some("Cmd+Q"))?,

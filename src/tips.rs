@@ -104,7 +104,7 @@ mod tests {
     #[test]
     fn every_tip_has_a_design() {
         let html = include_str!("../ui/card.html");
-        for t in TIPS.iter().chain(&["calendar", "milestone", "news", "meeting"]) { assert!(html.contains(&format!("\n  {t}: ")), "{t}"); }
+        for t in TIPS.iter().chain(&["calendar", "milestone", "news", "meeting", "copy"]) { assert!(html.contains(&format!("\n  {t}: ")), "{t}"); }
     }
     #[test]
     fn counts_streaks() {

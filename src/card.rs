@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 use std::cell::RefCell;
 
 struct Card { panel: Retained<Panel>, web: Retained<Web>, id: u64 }
+thread_local! { static TEXT: RefCell<String> = const { RefCell::new(String::new()) }; }
 thread_local! { static CARD: RefCell<Option<Card>> = const { RefCell::new(None) }; }
 
 define_class!(
@@ -50,6 +51,13 @@ pub fn visible() -> bool { CARD.with(|c| c.try_borrow().map_or(true, |c| c.is_so
 pub fn show(kind: &str, data: Value) {
     let v = json!({"kind": kind, "data": data, "key": crate::hotkey::label(&app().settings.read().hotkey).1});
     on_main(move || open(v));
+}
+
+/// Dictated with no text box selected: show the text with a Copy button.
+pub fn copy(t: &str) {
+    let v = json!({"kind": "copy", "data": {"text": t}});
+    let t = t.to_string();
+    on_main(move || { hide(); TEXT.set(t); open(v); });
 }
 
 fn html(v: &Value) -> String {
@@ -119,6 +127,7 @@ fn act(m: &str) {
     match verb {
         "size" => if let Ok(h) = arg.parse::<f64>() { place(h.clamp(60.0, 600.0)) },
         "close" => hide(),
+        "copy" => native::copy(&TEXT.take()), // the page says "Copied", then closes itself
         "go" => { hide(); open_main(arg); }
         "star" => { hide(); app().update(|s| s.starred = true); native::open_url(crate::REPO); }
         "link" => { hide(); crate::open_link(arg.into()); }

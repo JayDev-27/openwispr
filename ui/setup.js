@@ -40,11 +40,11 @@ export function createSetup({ $, esc, icon, LOGO, call, save, sw, size, key, mod
     }),
     voice: (b) => {
       const id = activeModel(), m = model(id), p = progress()[id];
-      const opt = (lang, m, t, eg) => `<button class="opt" role="radio" aria-checked="${id === m}" data-a="setup" data-v="lang" data-l="${lang}"><b>${t}</b><span>${eg}</span><small>${model(m).installed ? 'Ready' : size(model(m).download)}</small></button>`;
+      const opt = (lang, m, t, eg) => `<button class="opt" role="radio" aria-checked="${b.settings.language === lang}" data-a="setup" data-v="lang" data-l="${lang}"><b>${t}</b><span>${eg}</span><small>${model(m).installed ? 'Ready' : size(model(m).download)}</small></button>`;
       return {
         tint: ['#fff1e0', '#ffcf8f', '#b9e4c9'], art: '<div class="swap"><span style="--n:0">Hello, how are you?</span><span style="--n:1">नमस्ते, कैसे हो?</span><span style="--n:2">Yaar, meeting kab hai?</span></div>',
         title: 'How do you speak?', text: 'Pick one and I’ll fetch its speech model. It downloads once, then works without the internet.',
-        note: `<div class="opts" role="radiogroup" aria-label="Languages">${opt('hinglish', 'hinglish', 'English + Hinglish', 'Kal meeting hai, please come.')}${opt('auto', 'multilingual', 'English + हिन्दी', 'कल मीटिंग है। Please come.')}</div>${p ? bar(id) : m.installed ? ok('Speech model is ready') : ''}`,
+        note: `<div class="opts" role="radiogroup" aria-label="Languages">${opt('en', 'multilingual', 'English', 'Hello, how are you?')}${opt('hi', 'multilingual', 'Hindi', 'नमस्ते, कैसे हो?')}${opt('hinglish', 'hinglish', 'Hinglish', 'Yaar, meeting kab hai?')}</div>${p ? bar(id) : m.installed ? ok('Speech model is ready') : ''}`,
         foot: m.installed || p ? btn('next', p ? 'Continue while it loads' : 'Continue') : btn('get', `Download ${size(m.download)}`) + later(),
       };
     },
