@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Wispr: private dictation for Mac</title>
+<meta name="description" content="Hold a key, speak, and your words appear in any app. Free, open-source dictation for Mac in English, Hindi and Hinglish. Runs entirely on your Mac.">
+<link rel="canonical" href="https://jaydev-27.github.io/openwispr/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Open Wispr: say it, it’s written">
+<meta property="og:description" content="Free, open-source dictation for Mac. English, Hindi and Hinglish, transcribed on your own machine.">
+<meta property="og:url" content="https://jaydev-27.github.io/openwispr/">
+<meta property="og:image" content="https://jaydev-27.github.io/openwispr/images/social.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#fcf7ec">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/eb-garamond-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <a class="brand" href="#top" aria-label="Open Wispr, top of page"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Open Wispr</a>
+  <nav aria-label="Main"><a href="#features">Features</a><a href="#privacy">Privacy</a><a href="#questions">Questions</a><a href="https://github.com/JayDev-27/openwispr">GitHub</a></nav>
+  <a class="btn" href="https://github.com/JayDev-27/openwispr/releases/latest">Download</a>
+</header>
+
+<main id="main">
+<section class="hero" id="top">
+  <h1>Say it.<br><em>It’s written.</em></h1>
+  <p class="lead">Hold a key, speak, let go. Your words appear wherever you’re typing, cleaned up and ready to send.</p>
+  <div class="cta"><a class="btn big" href="https://github.com/JayDev-27/openwispr/releases/latest">Download for Mac</a><a class="link" href="https://github.com/JayDev-27/openwispr">View the source</a></div>
+  <p class="fine">Free and open source. Needs Apple silicon and macOS 13 or later.</p>
+  <div class="ribbon" aria-hidden="true">
+    <svg viewBox="0 0 1600 460" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <path id="flow" d="M-160 250C60 270 130 390 270 350C420 305 400 90 285 100C165 112 190 330 390 352C560 370 660 290 800 290C960 290 1040 372 1220 340C1400 308 1480 190 1780 170"/>
+        <clipPath id="l"><rect x="-200" y="-100" width="1000" height="700"/></clipPath><clipPath id="r"><rect x="800" y="-100" width="1000" height="700"/></clipPath>
+      </defs>
+      <g clip-path="url(#l)"><text class="raw" dy="7"><textPath href="#flow" id="raw"></textPath></text></g>
+      <g clip-path="url(#r)"><use href="#flow" class="band"/><text class="clean" dy="7"><textPath href="#flow" id="clean"></textPath></text></g>
+    </svg>
+    <span class="pill"><span class="bars"></span></span>
+  </div>
+</section>
+
+<section class="film" id="film" aria-label="Launch video">
+  <video controls playsinline preload="none" poster="images/social.jpg" width="1920" height="1080"><source src="media/open-wispr-launch.mp4" type="video/mp4"></video>
+</section>
+
+<section class="try dark" id="try">
+  <div class="wide">
+    <h2>Your music <em>keeps playing.</em></h2>
+    <p class="lead">Some dictation apps duck your music or turn it to mush. Open Wispr leaves the volume and the sound quality alone. Hold the key and see.</p>
+    <div class="desk">
+      <div class="deck" aria-hidden="true"><div class="disc"><b></b></div><div class="track"><strong>Midnight Chai</strong><span>Volume</span><div class="vol"><i></i></div></div></div>
+      <div class="chat">
+        <div class="who"><span class="face" aria-hidden="true">M</span>Maya</div>
+        <p class="them">Are we still on for tomorrow?</p>
+        <div class="box"><p id="said" aria-live="polite"><span class="ph">Hold the key, then let go</span></p></div>
+      </div>
+      <div class="hold"><button id="key" type="button" aria-describedby="keyhelp"><kbd>⌥</kbd><span>option</span></button><p id="keyhelp">Press and hold. It’s a demo, so your microphone stays off.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="clean-up wide">
+  <div class="stick">
+    <h2>Talk like you talk. <em>Read like you wrote it.</em></h2>
+    <p class="lead">Every um and uh drops out. Say “question mark” and you get one. The tone fits the app you’re in.</p>
+  </div>
+  <ol class="acts">
+    <li><h3>You say</h3><p class="messy"><s>Umm</s> so can we <s>uh</s> move the design review to <s>um</s> Thursday at four question mark</p></li>
+    <li><h3>It types</h3><p class="tidy">So can we move the design review to Thursday at four?</p></li>
+    <li class="tones"><h3>In your style</h3>
+      <div role="group" aria-label="Writing style"><button aria-pressed="true" data-tone="Hey, are you free for lunch tomorrow? Let’s do 12 if that works.">Formal</button><button aria-pressed="false" data-tone="Hey are you free for lunch tomorrow? Let’s do 12 if that works">Casual</button><button aria-pressed="false" data-tone="hey are you free for lunch tomorrow? let’s do 12 if that works">Very casual</button></div>
+      <p id="tone">Hey, are you free for lunch tomorrow? Let’s do 12 if that works.</p></li>
+  </ol>
+</section>
+
+<section class="langs">
+  <h2>English. हिन्दी. <em>Yaar, both.</em></h2>
+  <p class="lead">Mix languages in the middle of a sentence. Write in Roman letters or Devanagari.</p>
+  <div class="belt" aria-hidden="true"><div><span>Kal meeting hai, please come on time.</span><span>Let’s ship it on Friday.</span><span>नमस्ते, आज मौसम बहुत अच्छा है।</span><span>Yaar, sabko email bhej dena.</span><span>Send me the deck when it’s ready.</span><span>मैं पाँच मिनट में पहुँच रहा हूँ।</span></div></div>
+</section>
+
+<section class="features wide" id="features">
+  <h2>Small app. <em>Long list.</em></h2>
+  <div class="grid">
+    <article class="note"><div><h3>Meetings write themselves down</h3><p>Press ⌥M and Notetaker records from your microphone, then writes it up. Connect your calendar and notes are named after the meeting.</p></div><img src="images/notetaker.webp" width="1600" height="1007" loading="lazy" alt="Notetaker with a written note from a design meeting"></article>
+    <article class="peach snip"><h3>Snippets</h3><p>Say a few words, get the whole thing.</p><div class="demo" aria-hidden="true"><span>“my address”</span><b>42 Lake View Road, Pune 411001</b></div></article>
+    <article class="mint"><h3>It learns your names</h3><p>Correct a name once. It’s remembered.</p><div class="demo names" aria-hidden="true"><span><s>Aadhya</s></span><b>Aadya</b></div></article>
+    <article class="ink"><h3>Vibe coding</h3><p>It knows the names in your project.</p><div class="demo code" aria-hidden="true"><span>“fix user profile id in index dot tsx”</span><b>fix <i>userProfileId</i> in <i>@index.tsx</i></b></div></article>
+    <article class="lilac"><h3>Works with your AI apps</h3><p>Claude, Codex, Gemini CLI and Cursor can read your meeting notes over MCP. Your dictations stay private.</p></article>
+    <article class="bar"><div><h3>A bar that stays out of the way</h3><p>Park it at the bottom, left or right. It wakes when you do.</p></div><div class="screen" aria-hidden="true"><i></i></div></article>
+    <article class="more"><h3>And the rest</h3><ul><li>Hands-free mode with a double tap</li><li>Paste your last dictation again</li><li>Scratchpad for thinking out loud</li><li>Insights on your speed and streak</li><li>Send notes to Slack, Gmail or Notion</li><li>Light and dark themes</li></ul></article>
+  </div>
+</section>
+
+<section class="zero dark" id="privacy">
+  <p class="big0" aria-hidden="true"><span id="count">0</span></p>
+  <h2>bytes of your voice <em>leave your Mac.</em></h2>
+  <p class="lead">Speech becomes text on your own graphics chip. There’s no account, no server and no word limit. The code is public, so you can check.</p>
+  <a class="link" href="https://github.com/JayDev-27/openwispr/blob/main/PRIVACY.md">Read what’s stored and when the internet is used</a>
+</section>
+
+<section class="faq wide" id="questions">
+  <h2>Good to know</h2>
+  <div>
+    <details open><summary>Is it really free?</summary><p>Yes. It’s MIT-licensed, with no paid tier and no word limit, because your own Mac does the work.</p></details>
+    <details><summary>Why does macOS block it the first time?</summary><p>The app isn’t notarized by Apple yet. Go to System Settings, then Privacy &amp; Security, and click Open Anyway. You can also read the code and build it yourself.</p></details>
+    <details><summary>Will it run on 8 GB of memory?</summary><p>It’s built for that. It uses about 0.8 GB while you dictate and can free most of it when idle.</p></details>
+    <details><summary>Does it need the internet?</summary><p>Only to download a speech model once (0.6 or 1.6 GB), and when you check for updates or open a link. Dictation works offline.</p></details>
+    <details><summary>Why does it ask for Accessibility?</summary><p>So it can notice your shortcut and put text in the app you’re using. Keystrokes are checked for shortcuts and never stored.</p></details>
+    <details><summary>What about Intel Macs, Windows or iPhone?</summary><p>Not today. It’s made for Macs with Apple silicon.</p></details>
+  </div>
+</section>
+
+<section class="last"><div><h2>Give your hands <em>the day off.</em></h2><a class="btn big" href="https://github.com/JayDev-27/openwispr/releases/latest">Download for Mac</a><p class="fine">Setup takes about two minutes, plus one download for the speech model.</p></div></section>
+</main>
+
+<footer>
+  <div class="wide foot"><nav aria-label="Footer"><a href="https://github.com/JayDev-27/openwispr">Source code</a><a href="https://github.com/JayDev-27/openwispr/releases">Releases</a><a href="https://github.com/JayDev-27/openwispr/issues/new/choose">Report a bug</a><a href="https://github.com/JayDev-27/openwispr/discussions">Ideas</a><a href="https://github.com/JayDev-27/openwispr/blob/main/PRIVACY.md">Privacy</a><a href="https://github.com/JayDev-27/openwispr/blob/main/LICENSE.md">MIT license</a></nav>
+  <p>An independent open-source project. Not affiliated with or endorsed by Wispr or Wispr Flow. This page uses no cookies or trackers.</p></div>
+  <div class="word" aria-hidden="true">Open Wispr</div>
+</footer>
+<script type="module" src="site.js"></script>
+</body>
+</html>

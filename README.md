@@ -14,7 +14,9 @@ Private dictation for Mac in English, Hindi and Hinglish. Free, open source, and
 ![Built with Rust](https://img.shields.io/badge/Rust-1a1a1a?logo=rust&logoColor=white)
 [![MIT license](https://img.shields.io/badge/license-MIT-369188)](LICENSE.md)
 
-[Quick start](#-quick-start) · [Features](#-features) · [Shortcuts](#%EF%B8%8F-shortcuts) · [Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md)
+[Website](https://jaydev-27.github.io/openwispr/) · [Quick start](#-quick-start) · [Features](#-features) · [Shortcuts](#%EF%B8%8F-shortcuts) · [Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md)
+
+[![Watch the launch film: a glossy black Flow Bar above the words Open Wispr](docs/images/social.jpg)](https://jaydev-27.github.io/openwispr/#film)
 
 <img src="docs/images/home.webp" width="100%" alt="Open Wispr home screen with today's dictations in English, Hinglish and Hindi, a meeting note, and word counts">
 
