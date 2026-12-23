@@ -49,11 +49,11 @@ fn lines(pts: &[&[(f64, f64)]], width: f64, c: &NSColor) {
     c.setStroke();
     p.stroke();
 }
-/// The Open Wispr mark: five bars, from the 1254 px logo artwork.
+/// The Open Wispr mark: five bars that step into a W. Same shapes as icons/logo.svg.
 fn logo(cx: f64, cy: f64, w: f64, c: &NSColor) {
-    let k = w / 563.0;
-    for (x, y, bw, h) in [(345.0, 351.0, 84.0, 555.0), (464.5, 604.0, 84.0, 246.0), (584.0, 443.0, 84.0, 366.0), (702.5, 604.0, 84.0, 246.0), (823.0, 351.0, 85.0, 555.0)] {
-        pill(r(cx + (x - 626.5) * k, cy + (y - 628.5) * k, bw * k, h * k), c, None);
+    let k = w / 564.0;
+    for (x, y, bw, h) in [(0.0, 0.0, 92.0, 300.0), (118.0, 165.0, 92.0, 270.0), (236.0, 70.0, 92.0, 230.0), (354.0, 165.0, 92.0, 270.0), (472.0, 0.0, 92.0, 300.0)] {
+        pill(r(cx + (x - 282.0) * k, cy + (y - 217.5) * k, bw * k, h * k), c, None);
     }
 }
 fn mic(cx: f64, cy: f64, c: &NSColor) {

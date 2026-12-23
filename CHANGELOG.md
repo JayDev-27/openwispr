@@ -2,6 +2,10 @@
 
 Notable changes to Open Wispr. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.1] - 2026-12-24
+
+- A new logo: five sound bars that step into a W. The app is otherwise the same
+
 ## [0.1.0] - 2026-12-24
 
 First public version.

@@ -1,6 +1,6 @@
 [package]
 name = "open-wispr"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Private, on-device dictation for macOS"
 license = "MIT"

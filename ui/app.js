@@ -6,7 +6,7 @@ const { listen } = window.__TAURI__.event;
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const icon = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
-const LOGO = '<svg viewBox="345 351 563 555" fill="currentColor" aria-hidden="true"><rect x="345" y="351" width="84" height="555" rx="42"/><rect x="464.5" y="604" width="84" height="246" rx="42"/><rect x="584" y="443" width="84" height="366" rx="42"/><rect x="702.5" y="604" width="84" height="246" rx="42"/><rect x="823" y="351" width="85" height="555" rx="42"/></svg>';
+const LOGO = '<svg viewBox="0 0 564 435" fill="currentColor" aria-hidden="true"><rect x="0" y="0" width="92" height="300" rx="46"/><rect x="118" y="165" width="92" height="270" rx="46"/><rect x="236" y="70" width="92" height="230" rx="46"/><rect x="354" y="165" width="92" height="270" rx="46"/><rect x="472" y="0" width="92" height="300" rx="46"/></svg>';
 const DAY = 864e5;
 const startOf = (t) => new Date(t).setHours(0, 0, 0, 0);
 const today = () => startOf(Date.now());

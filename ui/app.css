@@ -43,7 +43,7 @@ h2 { font-size: 16px; font-weight: 550; }
 /* sidebar */
 #side { grid-area: side; display: flex; flex-direction: column; padding: 14px 12px 12px 6px; overflow-y: auto; min-width: 210px; scrollbar-width: none; }
 .brand { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 19px; letter-spacing: -.03em; padding: 0 0 0 8px; margin-bottom: 24px; }
-.brand svg { height: 19px; width: auto; }
+.brand svg { height: 15px; width: auto; }
 .nav { display: flex; align-items: center; gap: 9px; height: 36px; padding: 0 9px; border-radius: 7px; margin-bottom: 4px; width: 100%; text-align: left; font-weight: 500; color: var(--ink2); flex: none; }
 .nav:hover { color: var(--ink); background: color-mix(in srgb, var(--active) 55%, transparent); }
 .nav[aria-current] { background: var(--active); color: var(--ink); }

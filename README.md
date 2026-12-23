@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/logo.png" width="112" alt="Open Wispr logo: five sound bars">
+<img src="docs/images/logo.png" width="112" alt="Open Wispr logo: five sound bars that step into a W">
 
 # Open Wispr
 
