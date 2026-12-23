@@ -62,7 +62,7 @@ fn html(v: &Value) -> String {
 }
 
 fn open(v: Value) {
-    if visible() || !bar::resting() { return; }
+    if visible() || !bar::resting() || !app().settings.read().onboarded { return; }
     static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let id = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mtm = MainThreadMarker::new().expect("main thread");

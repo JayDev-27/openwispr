@@ -1,4 +1,5 @@
 import { ICONS, MARKS } from './icons.js';
+import { createSetup } from './setup.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -36,7 +37,7 @@ function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('o
 async function call(cmd, args) { try { return await invoke(cmd, args); } catch (e) { toast(String(e)); throw e; } }
 async function save(patch) {
   try { await call('set_settings', { patch }); Object.assign(B.settings, patch); } catch { /* the toast explains */ }
-  theme(); render(); if ($('.modal')) settings();
+  theme(); render(); if ($('.modal')) settings(); setup.draw();
 }
 function theme() {
   const t = B.settings.theme;
@@ -230,7 +231,7 @@ const SETS = {
       <div class="r"><div>Smart Formatting<p>Smart Formatting is in the <button class="link strong" data-a="cleanuptab">Auto cleanup</button> tab.</p></div></div>${row2('Share Open Wispr on LinkedIn', 'Tell your network what you dictate with', act('link', 'linkedin', 'Share'))}</div>
     <h2>Memory</h2><div class="card set">${sw('free_memory', 'Free memory when idle', `Unloads the speech model after 10 minutes. It reloads while you speak. This Mac has ${B.ram} GB.`)}</div>
     <h2>Permissions</h2><div class="card set">${perm('mic', 'Microphone', 'To hear you, only while you dictate', B.mic === 3)}${perm('ax', 'Accessibility', 'To notice the shortcut and type for you', B.accessibility)}</div>
-    <h2>Data</h2><div class="card set">${row2('Reset app', 'Puts every setting back to default. Your history, notes and models stay.', '<button class="btn soft" data-a="reset">Reset &amp; restart</button>')}</div>`],
+    <h2>Data</h2><div class="card set">${row2('Reset app', 'Puts every setting back to default. Your history, notes and models stay.', '<button class="btn soft" data-a="reset">Reset &amp; restart</button>')}${row2('Setup', 'Go through the first steps again', '<button class="btn soft" data-a="resetup">Run setup</button>')}</div>`],
   notetaker: ['Notetaker', 'notetaker', () => `<div class="card set">${sw('note_shortcut', 'Start with <span class="kbd">⌥ M</span>', 'Press it again to stop. Turn this off if you type µ.')}${sw('meeting_reminders', 'Meeting reminders', 'Offers to take notes a minute before a meeting starts')}${sw('next_meeting_in_bar', 'Show next meeting in menu bar')}</div>
     <h2>Calendar</h2><div class="card set">${row2('Your calendar', B.settings.calendar && B.calendar === 3 ? `Connected. ${B.meetings.length ? plural(B.meetings.length, 'meeting') + ' in the next 7 days' : 'Nothing in the next 7 days'}` : 'See upcoming meetings, and name notes after them', B.settings.calendar && B.calendar === 3 ? '<button class="btn soft" data-a="uncal">Disconnect</button>' : act('calendar', '', 'Connect'))}</div>`],
   code: ['Vibe coding', 'hash', () => `<div class="card set">${row2('Variable recognition', B.project ? `${esc(B.project.root.split('/').pop())}: ${plural(B.project.names, 'name')} from ${plural(B.project.files, 'file')}` : 'Say “user profile id”, get <code>userProfileId</code>. Works in VS Code, Cursor, Windsurf, Zed, Xcode and JetBrains.', act('project', '', B.project ? 'Change' : 'Set up'))}
@@ -380,6 +381,7 @@ const A = {
     }
     toast(n ? `Added ${n}` : 'Nothing new in that file'); render();
   }; f.click(); },
+  resetup: () => { close(); setup.start(); }, setup: (d, el) => setup.act(d, el),
   reset: () => dialog('Reset all settings?', '<p>Open Wispr restarts with default settings. Your history, notes, dictionary and models stay.</p>', 'Reset &amp; restart', () => call('reset_app'), 1),
   wipe: () => dialog('Delete all dictations?', '<p>Every dictation and recording on this Mac will be removed. This can’t be undone.</p>', 'Delete all', async () => { await call('clear_history'); toast('History deleted'); render(); }, 1),
   mget: async (d) => { ui.progress[d.v] = { stage: 'Starting', progress: 0 }; settings(); await call('model_install', { id: d.v }); }, mcancel: (d) => call('model_cancel', { id: d.v }),
@@ -415,6 +417,8 @@ document.addEventListener('mouseover', (e) => {
   if (c && e.target.dataset.tip) c.insertAdjacentHTML('beforeend', `<div class="tip" style="left:${e.target.dataset.px}%;top:${e.target.dataset.py}%">${esc(e.target.dataset.tip)}</div>`);
 });
 
+const setup = createSetup({ $, esc, icon, LOGO, call, save, sw: (...a) => sw(...a), size, key, model, activeModel, state: () => B, progress: () => ui.progress });
+
 /* ---------- start ---------- */
 async function refresh() {
   const was = B && JSON.stringify([B.mic, B.accessibility, B.models, B.hasDictated, B.calendar, B.calendars, B.meetings]);
@@ -423,20 +427,22 @@ async function refresh() {
   B = { ...B, ...b, hasDictated: s.length > 0 };
   if (was !== JSON.stringify([B.mic, B.accessibility, B.models, B.hasDictated, B.calendar, B.calendars, B.meetings])) { theme(); if (!isTyping()) render(); else frame(); if ($('.modal')) settings(); }
   if (route) follow(route);
+  setup.draw();
 }
 const isTyping = () => ['TEXTAREA', 'INPUT'].includes(document.activeElement?.tagName);
 const follow = (r) => { const [p, s] = r.split('/'); if (p === 'help') A.help(); else if (p === 'settings') settings(s || 'general'); else { close(); go(p); } };
 listen('meetings', refresh);
+listen('permission', refresh);
 listen('pairs', () => { if (page === 'dictionary') render(); });
-listen('dictations', () => { B.hasDictated = true; if (page === 'home' || page === 'insights') render(); else frame(); });
+listen('dictations', (e) => { setup.heard(e.payload); B.hasDictated = true; if (page === 'home' || page === 'insights') render(); else frame(); });
 listen('notes', (e) => { if (page === 'notetaker' && !isTyping()) { if (e.payload) ui.note.notes = e.payload; render(); } else if (page === 'home') render(); });
-listen('recording', (e) => { ui.recording = e.payload; if (['home', 'notetaker'].includes(page) && !isTyping()) render(); });
+listen('recording', (e) => { ui.recording = e.payload; setup.recording(e.payload); if (['home', 'notetaker'].includes(page) && !isTyping()) render(); });
 listen('settings', (e) => { B.settings = e.payload; theme(); if (!isTyping()) { render(); if ($('.modal')) settings(); } });
 listen('route', (e) => follow(e.payload));
 listen('model', async (e) => {
   const p = e.payload;
-  if (p.stage === 'done') { delete ui.progress[p.id]; if (p.error) toast(p.error); await refresh(); if ($('.modal')) settings(); return; }
-  const fresh = !ui.progress[p.id]; ui.progress[p.id] = p;
+  if (p.stage === 'done') { delete ui.progress[p.id]; if (p.error) toast(p.error); await refresh(); setup.draw(); if ($('.modal')) settings(); return; }
+  const fresh = !ui.progress[p.id]; ui.progress[p.id] = p; setup.progress(p);
   const bar = $(`[data-p="${p.id}"]`);
   if (bar && !fresh) { bar.style.width = p.progress * 100 + '%'; $(`[data-s="${p.id}"]`).textContent = label(p); } else if ($('.modal') && ui.set === 'models') settings();
 });
@@ -444,3 +450,4 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
 addEventListener('focus', refresh);
 setInterval(() => { if (document.hasFocus() && steps().some((s) => !s[2])) refresh(); }, 2000); // notice permissions being granted
 await refresh();
+setup.open();

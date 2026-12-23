@@ -63,14 +63,20 @@ Now and then, a small card suggests something worth trying. One switch turns the
 
 You need a Mac with Apple silicon, macOS 13 or later, and about 1 GB of free memory while dictating.
 
-**1. Get the tools:** [Rust](https://rustup.rs), CMake and the Xcode command line tools.
+**1. [Download the latest release](https://github.com/JayDev-27/openwispr/releases/latest)**, open the `.dmg`, and drag Open Wispr onto Applications.
 
-```bash
-xcode-select --install
-brew install cmake
-```
+<img src="docs/images/install.jpg" alt="Install window with an arrow from Open Wispr to the Applications folder" width="480">
 
-**2. Build and open the app.**
+**2. Open it from Applications.** The app isn't notarized by Apple yet, so macOS blocks it the first time. Go to System Settings → Privacy & Security, scroll down, and click **Open Anyway**.
+
+**3. Follow the setup.** It opens the first time and walks you through the microphone, Accessibility, your language and speech model (0.6 or 1.6 GB, once), and a first dictation.
+
+**4. Hold <kbd>right ⌥</kbd>, say something, and let go.**
+
+<details>
+<summary><b>Build it yourself</b></summary>
+
+Install [Rust](https://rustup.rs), CMake and the Xcode command line tools, then:
 
 ```bash
 git clone https://github.com/JayDev-27/openwispr.git
@@ -79,12 +85,12 @@ scripts/bundle.sh
 open "dist/Open Wispr.app"
 ```
 
-**3. Follow the setup list in the app:** allow Microphone and Accessibility, then download a speech model (0.6 or 1.6 GB, once).
+`scripts/dmg.sh` packs the app into the drag-to-install disk image.
 
-**4. Hold <kbd>right ⌥</kbd>, say something, and let go.**
+</details>
 
-> [!TIP]
-> Drag `Open Wispr.app` into Applications to keep it. macOS asks for Accessibility again after each rebuild, because the app is signed locally.
+> [!NOTE]
+> macOS asks for Accessibility again after each update, because the app doesn't have an Apple Developer signature yet. The app clears the old entry and shows you the one switch to turn on.
 
 ## ⌨️ Shortcuts
 

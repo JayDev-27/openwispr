@@ -121,7 +121,7 @@ fn begin(mode: Mode) -> Option<Active> {
         return None;
     }
     match native::mic_status() {
-        0 => { native::ask_mic(); bar::show(View::Message("Allow the microphone, then try again".into())); return None; }
+        0 => { native::ask_mic(|| app().emit("permission", ())); bar::show(View::Message("Allow the microphone, then try again".into())); return None; }
         1 | 2 => {
             bar::show(View::Message("Microphone access is off".into()));
             native::open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone");
@@ -295,7 +295,7 @@ impl Job {
         let latency = released.elapsed().as_millis() as i64;
         store(&self.samples.lock(), out.trim_end(), "ok", self.ts, ms, latency, &self.target.1);
         tray::refresh();
-        tips::after_dictation();
+        if app().settings.read().onboarded { tips::after_dictation(); }
     }
 }
 

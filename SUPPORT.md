@@ -6,7 +6,9 @@
 
 ## Common fixes
 
-**The shortcut does nothing.** Open System Settings → Privacy & Security → Accessibility and turn Open Wispr on. If it is already on, remove it with the − button and add it again. macOS forgets the permission when the app is rebuilt or replaced.
+**macOS says it can't check the app.** It isn't notarized by Apple yet. Go to System Settings → Privacy & Security and click **Open Anyway**.
+
+**The shortcut does nothing.** Open Wispr needs Accessibility. Click **Allow** in Settings → System, then turn on Open Wispr in the window macOS opens. After an update the old switch can still look on while belonging to the earlier version; the Allow button clears that entry for you.
 
 **Text isn't typed, but it's in the app.** Same fix as above. Until then, dictations are copied, so press ⌘V.
 

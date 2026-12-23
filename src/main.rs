@@ -73,7 +73,7 @@ fn boot() -> Value {
         "repo": REPO, "calendar": calendar::status(), "calendars": calendar::accounts(), "meetings": *app().meetings.read(),
         "mcp": mcp::APPS.iter().filter(|a| mcp::added(a)).collect::<Vec<_>>(), "mcpConfig": mcp::snippet(),
         "project": app().project.read().as_ref().map(|p| json!({"root": p.root, "files": p.files.len(), "names": p.names()})),
-        "route": std::mem::take(&mut *app().route.lock()),
+        "notInstalled": native::not_installed(), "route": std::mem::take(&mut *app().route.lock()),
     })
 }
 #[tauri::command]
@@ -133,14 +133,24 @@ fn delete_pair(kind: String, id: i64) -> Res<()> { app().db.delete_pair(&kind, i
 fn record(what: String) {
     app().send(match what.as_str() { "note" => Msg::Note, "finish" => Msg::Finish, "cancel" => Msg::Cancel, _ => Msg::HandsFree });
 }
-#[tauri::command]
+#[tauri::command(async)]
 fn permission(kind: String) {
-    match kind.as_str() {
-        "mic" if native::mic_status() == 0 => native::ask_mic(),
-        "mic" => native::open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"),
-        _ => native::open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"),
+    static ASKED: AtomicBool = AtomicBool::new(false);
+    if kind == "mic" {
+        if native::mic_status() == 0 { native::ask_mic(|| app().emit("permission", ())); } else { native::open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"); }
+        return;
     }
+    if native::accessibility() { return app().emit("permission", ()); }
+    if ASKED.swap(true, Ordering::Relaxed) { return native::open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"); }
+    native::ask_accessibility();
+    // Come back to the front as soon as the switch is flipped.
+    std::thread::spawn(|| for _ in 0..1200 {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        if native::accessibility() { app().emit("permission", ()); return open_main(""); }
+    });
 }
+#[tauri::command]
+fn quit() { app().handle.exit(0) }
 #[tauri::command]
 fn model_install(id: String) {
     let cancel = Arc::new(AtomicBool::new(false));
@@ -166,6 +176,7 @@ fn open_link(name: String) {
     let path = match name.as_str() {
         "support" => "/issues/new/choose", "feedback" => "/discussions", "help" => "#readme", "releases" => "/releases", "contribute" => "/blob/main/CONTRIBUTING.md", "issues" => "/issues",
         "linkedin" => return native::open_url(&format!("https://www.linkedin.com/sharing/share-offsite/?url={REPO}")),
+        "applications" => return native::open_url("file:///Applications/"),
         "accounts" => return native::open_url("x-apple.systempreferences:com.apple.Internet-Accounts-Settings.extension"),
         _ => "",
     };
@@ -280,7 +291,7 @@ fn main() {
             open_main("");
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![boot, set_settings, dictations, flag, remove, clear_history, audio_clip, redo, copy, stats, notes, save_note, delete_note, pairs, save_pair, delete_pair, record, permission, model_install, model_cancel, model_delete, open_link, star, show_card, connect_calendar, check_updates, mcp_add, choose_project, send_note, export_team, reset_app])
+        .invoke_handler(tauri::generate_handler![boot, set_settings, dictations, flag, remove, clear_history, audio_clip, redo, copy, stats, notes, save_note, delete_note, pairs, save_pair, delete_pair, record, permission, model_install, model_cancel, model_delete, open_link, star, show_card, connect_calendar, check_updates, mcp_add, choose_project, send_note, export_team, reset_app, quit])
         .build(tauri::generate_context!())
         .expect("Open Wispr failed to start")
         .run(|_, ev| match ev {

@@ -2,10 +2,12 @@
 
 Notable changes to Open Wispr. Versions follow [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [0.1.0] - 2026-12-24
 
 First public version.
 
+- A drag-to-install window, and a guided setup on first launch that moves on as each permission is allowed
+- Accessibility repairs itself after an update, when the old switch looks on but no longer works
 - Hold-to-talk and hands-free dictation in English, Hindi and Hinglish, transcribed on the Mac
 - A Flow Bar that docks at the left, right or bottom of the screen
 - Notetaker, with ⌥M to start and stop

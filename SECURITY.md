@@ -15,7 +15,7 @@ Fixes go into the latest release.
 | Permission | Why | Limits |
 | --- | --- | --- |
 | Microphone | To hear you | Open only while you dictate or record a note |
-| Accessibility | To notice the shortcuts, paste your text, and learn names you correct | Keystrokes are checked for shortcuts and never stored. After a dictation, the field you dictated into is read for up to about 30 seconds to spot corrected names. Password fields are skipped. Turn this off under Settings → System → Auto-add to dictionary |
+| Accessibility | To notice the shortcuts, paste your text, and learn names you correct | Keystrokes are checked for shortcuts and never stored. After a dictation, the field you dictated into is read for up to about 30 seconds to spot corrected names. Password fields are skipped. Turn this off under Settings → System → Auto-add to dictionary. When you click Allow and the permission isn’t working, the app resets its own Accessibility entry, and no other app’s, with `tccutil`. |
 | Calendar (optional) | To show upcoming meetings | Read on this Mac, never uploaded |
 
 - Dictations, notes and recordings are stored **unencrypted** in `~/Library/Application Support/app.openwispr.desktop`. Turn on FileVault to protect them if your Mac is lost.

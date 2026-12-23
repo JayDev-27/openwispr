@@ -49,6 +49,8 @@ pub struct Settings {
     pub file_tagging: bool,
     pub code_project: String,
     pub starred: bool,
+    /// The first-run setup has been finished.
+    pub onboarded: bool,
     pub tips_seen: Vec<String>,
     pub last_tip: i64,
     pub last_version: String,
@@ -92,6 +94,7 @@ impl Default for Settings {
             file_tagging: true,
             code_project: String::new(),
             starred: false,
+            onboarded: false,
             tips_seen: vec![],
             last_tip: 0,
             last_version: String::new(),

@@ -26,12 +26,31 @@ pub fn first_name() -> String {
 }
 
 pub fn accessibility() -> bool { unsafe { AXIsProcessTrusted() } }
+/// macOS ties this permission to one exact build. After an update the old entry still looks switched
+/// on in System Settings but does nothing, so clear our own entry before asking again.
+pub fn ask_accessibility() {
+    if std::env::current_exe().is_ok_and(|p| p.to_string_lossy().contains(".app/Contents/MacOS/")) {
+        let _ = std::process::Command::new("/usr/bin/tccutil").args(["reset", "Accessibility", "app.openwispr.desktop"]).output();
+    }
+    crate::session::on_main(|| {
+        extern "C" { fn AXIsProcessTrustedWithOptions(o: *const AnyObject) -> bool; }
+        unsafe {
+            let yes: Retained<AnyObject> = msg_send![class!(NSNumber), numberWithBool: true];
+            let o: Retained<AnyObject> = msg_send![class!(NSDictionary), dictionaryWithObject: &*yes, forKey: &*NSString::from_str("AXTrustedCheckOptionPrompt")];
+            AXIsProcessTrustedWithOptions(&*o);
+        }
+    });
+}
+/// Running straight from the disk image or a quarantined copy, where macOS won't keep permissions.
+pub fn not_installed() -> bool {
+    std::env::current_exe().is_ok_and(|p| p.starts_with("/Volumes") || p.to_string_lossy().contains("/AppTranslocation/"))
+}
 /// 0 not asked, 1 restricted, 2 denied, 3 allowed
 pub fn mic_status() -> isize {
     unsafe { msg_send![class!(AVCaptureDevice), authorizationStatusForMediaType: &*NSString::from_str("soun")] }
 }
-pub fn ask_mic() {
-    let done = block2::RcBlock::new(|_: Bool| {});
+pub fn ask_mic(done: impl Fn() + 'static) {
+    let done = block2::RcBlock::new(move |_: Bool| done());
     unsafe { let _: () = msg_send![class!(AVCaptureDevice), requestAccessForMediaType: &*NSString::from_str("soun"), completionHandler: &*done]; }
 }
 pub fn open_url(u: &str) {
