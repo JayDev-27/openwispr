@@ -1,19 +1,27 @@
 # Push a tag such as v0.1.0 to build the app and draft a release with it.
+# If GitHub has no free Mac, run it by hand for the same tag on another runner.
 name: Release
 on:
   push: { tags: ["v*"] }
+  workflow_dispatch:
+    inputs:
+      tag: { description: Tag to release, required: true, type: string }
+      runner: { description: Mac runner, default: macos-26, type: choice, options: [macos-26, macos-15, macos-14] }
 permissions: { contents: write }
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
 jobs:
   release:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with: { ref: "refs/tags/${{ inputs.tag || github.ref_name }}" }
       - name: Check the tag matches Cargo.toml
-        run: test "$GITHUB_REF_NAME" = "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+        run: test "$TAG" = "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
       - run: cargo test --release --locked
       - run: scripts/bundle.sh
       - run: scripts/dmg.sh
       - name: Draft the release
-        run: gh release create "$GITHUB_REF_NAME" dist/*.dmg dist/*.sha256 --draft --generate-notes
+        run: gh release create "$TAG" dist/*.dmg dist/*.sha256 --draft --verify-tag --generate-notes
         env: { GH_TOKEN: "${{ github.token }}" }
