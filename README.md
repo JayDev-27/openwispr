@@ -43,23 +43,20 @@ Now and then, a small card suggests something worth trying. One switch turns the
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/notetaker.webp" alt="Notetaker showing a written note from a design meeting"><br><b>Notetaker</b><br>Records meetings and long thoughts from your microphone and writes them down. Connect your calendar and notes are named after the meeting.</td>
-<td width="50%"><img src="docs/images/style.webp" alt="Style page with formal, casual and very casual examples"><br><b>Styles</b><br>Casual in WhatsApp, formal in Mail. Open Wispr picks the tone from the app you're in.</td>
+<td width="50%" valign="top"><img src="docs/images/notetaker.webp" alt="Notetaker showing a written note from a design meeting"><br><b>Notetaker</b><br>Records meetings and long thoughts from your microphone and writes them down. Connect your calendar and notes are named after the meeting.</td>
+<td width="50%" valign="top"><img src="docs/images/style.webp" alt="Style page with formal, casual and very casual examples"><br><b>Styles</b><br>Casual in WhatsApp, formal in Mail. Open Wispr picks the tone from the app you're in.</td>
 </tr>
 <tr>
-<td><img src="docs/images/snippets.webp" alt="Snippets page with short phrases and the full text they type"><br><b>Snippets and dictionary</b><br>Say "my email" and get the whole address. Names you correct are remembered.</td>
-<td><img src="docs/images/insights.webp" alt="Insights page with a streak, words dictated and dictation speed"><br><b>Insights</b><br>Your streak, your speed, and where you dictate the most.</td>
+<td valign="top"><img src="docs/images/snippets.webp" alt="Snippets page with short phrases and the full text they type"><br><b>Snippets and dictionary</b><br>Say "my email" and get the whole address. Names you correct are remembered.</td>
+<td valign="top"><img src="docs/images/insights.webp" alt="Insights page with a streak, words dictated and dictation speed"><br><b>Insights</b><br>Your streak, your speed, and where you dictate the most.</td>
 </tr>
 <tr>
-<td><img src="docs/images/mcp.webp" alt="MCP settings with buttons for Claude, Codex, Gemini CLI and Cursor"><br><b>Works with your AI apps</b><br>A built-in MCP server lets Claude, Codex, Gemini CLI and Cursor read your meeting notes. Dictations stay private.</td>
-<td valign="top"><b>And more</b><br><br>
-<b>Vibe coding:</b> say "user profile id", get <code>userProfileId</code>. Say "index dot tsx", tag <code>@index.tsx</code>.<br><br>
-<b>Cleanup:</b> drops um and uh, understands "new line" and "question mark".<br><br>
-<b>Scratchpad:</b> a place to think out loud.<br><br>
-<b>Send notes:</b> to Slack, Gmail or Notion.<br><br>
-<b>Dark and light themes.</b></td>
+<td valign="top"><img src="docs/images/mcp.webp" alt="MCP settings with buttons for Claude, Codex, Gemini CLI and Cursor"><br><b>Works with your AI apps</b><br>A built-in MCP server lets Claude, Codex, Gemini CLI and Cursor read your meeting notes. Dictations stay private.</td>
+<td valign="top"><img src="docs/images/vibe-coding.webp" alt="Vibe coding settings with switches for variable names and file tags"><br><b>Vibe coding</b><br>Say "user profile id" and get <code>userProfileId</code>. Say "index dot tsx" in Cursor and it tags the file.</td>
 </tr>
 </table>
+
+It also drops um and uh, turns "question mark" into **?**, and sends finished notes to Slack, Gmail or Notion.
 
 ## 🚀 Quick start
 
