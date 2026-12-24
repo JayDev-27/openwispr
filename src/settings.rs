@@ -26,6 +26,10 @@ pub struct Settings {
     pub styles: BTreeMap<String, String>,
     pub spoken_punctuation: bool,
     pub lists: bool,
+    /// "fire emoji" → 🔥
+    pub emoji: bool,
+    /// "auto" | "normal" | "coding" | "prompting"
+    pub profile: String,
     pub trailing_space: bool,
     pub setup_done: Vec<String>,
     /// Cards above the Flow Bar.
@@ -76,6 +80,8 @@ impl Default for Settings {
             styles: [("personal", "casual"), ("work", "formal"), ("email", "formal"), ("other", "formal")].map(|(a, b)| (a.into(), b.into())).into(),
             spoken_punctuation: true,
             lists: true,
+            emoji: true,
+            profile: "auto".into(),
             trailing_space: true,
             setup_done: vec![],
             suggestions: true,
@@ -127,6 +133,9 @@ fn has(bundle: &str, l: &[&str]) -> bool { let b = bundle.to_lowercase(); l.iter
 /// Cursor's bundle id is a generated one.
 const TAGGERS: &[&str] = &["todesktop.230313mzl4w4u92", "cursor", "windsurf", "codeium", "devin"];
 pub fn is_editor(bundle: &str) -> bool { tags_files(bundle) || has(bundle, &["com.microsoft.vscode", "dev.zed", "jetbrains", "com.apple.dt.xcode", "vscodium"]) }
+/// Apps for talking to an AI.
+pub fn is_ai(bundle: &str) -> bool { has(bundle, &["com.anthropic.claude", "com.openai.", "com.google.gemini", "perplexity", "ai.x.grok", "lmstudio", "ollama", "poe.app", "copilot"]) }
+pub fn is_terminal(bundle: &str) -> bool { has(bundle, &["com.apple.terminal", "iterm2", "kitty", "alacritty", "wezterm", "ghostty", "dev.warp", "co.zeit.hyper"]) }
 /// Editors whose chat understands "@file".
 pub fn tags_files(bundle: &str) -> bool { has(bundle, TAGGERS) }
 /// Apps that take text but never tell macOS where the cursor is.

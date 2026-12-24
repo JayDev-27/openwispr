@@ -32,6 +32,11 @@ pub fn run(a: &[String]) -> bool {
                 println!("{:5.1}s audio  {:?} ms  {}\n    {out}", pcm.len() as f32 / RATE as f32, ms, f.rsplit('/').next().unwrap());
             }
         }
+        // Runs each line of standard input through the text pipeline.
+        ["format", profile] => {
+            let r = crate::text::Rules { cleanup: "light".into(), spoken_punctuation: true, lists: true, emoji: true, profile: crate::profile::active(profile, ""), style: "formal".into(), ..Default::default() };
+            for l in std::io::stdin().lines().map_while(Result::ok) { println!("{}\n", crate::text::finish(&l, &r)); }
+        }
         ["mics"] => {
             for m in audio::mics() { println!("{m:?}"); }
             println!("auto → {:?}", audio::choose("auto").map(|m| m.name));

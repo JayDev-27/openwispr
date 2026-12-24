@@ -1,6 +1,6 @@
 //! The menu bar item.
 use crate::session::{on_main, Msg};
-use crate::{app, audio, card, open_link, open_main, session, tips, App};
+use crate::{app, audio, card, open_link, open_main, profile, session, tips, App};
 use parking_lot::Mutex;
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
@@ -18,6 +18,7 @@ fn menu(a: &App, last: bool, mics: &[audio::Mic]) -> tauri::Result<Menu<Wry>> {
     let mut m = vec![tick("mic:auto".into(), "Recommended", s.mic == "auto")?];
     for x in mics { m.push(tick(format!("mic:{}", x.uid), &x.name, s.mic == x.uid)?); }
     let l = LANGS.iter().map(|(id, t)| tick(format!("lang:{id}"), t, s.language == *id)).collect::<tauri::Result<Vec<_>>>()?;
+    let p = profile::ALL.iter().map(|(id, t)| tick(format!("profile:{id}"), t, s.profile == *id)).collect::<tauri::Result<Vec<_>>>()?;
     fn refs(v: &[CheckMenuItem<Wry>]) -> Vec<&dyn IsMenuItem<Wry>> { v.iter().map(|x| x as _).collect() }
     Menu::with_items(h, &[
         &item("meetings", "See all upcoming meetings", true, None)?, &sep()?,
@@ -25,7 +26,7 @@ fn menu(a: &App, last: bool, mics: &[audio::Mic]) -> tauri::Result<Menu<Wry>> {
         &item("updates", "Check for updates…", true, None)?, &sep()?,
         &item("paste", "Paste last transcript", last, Some("Ctrl+Cmd+V"))?, &sep()?,
         &item("shortcuts", "Shortcuts", true, None)?,
-        &Submenu::with_items(h, "Microphone", true, &refs(&m))?, &Submenu::with_items(h, "Language", true, &refs(&l))?, &sep()?,
+        &Submenu::with_items(h, "Microphone", true, &refs(&m))?, &Submenu::with_items(h, "Language", true, &refs(&l))?, &Submenu::with_items(h, "Profile", true, &refs(&p))?, &sep()?,
         &item("help", "Help center", true, None)?, &item("support", "Talk to support", true, Some("Cmd+/"))?, &item("feedback", "Share feedback", true, None)?, &sep()?,
         &tick("next".into(), "Show next meeting in menu bar", s.next_meeting_in_bar)?,
         &item("quit", "Quit Open Wispr", true, Some("Cmd+Q"))?,
@@ -49,6 +50,7 @@ fn clicked(id: &str) {
         "quit" => app().handle.exit(0),
         _ => match id.split_once(':') {
             Some(("mic", v)) => app().update(|s| s.mic = v.into()),
+            Some(("profile", v)) => app().update(|s| s.profile = v.into()),
             Some(("lang", v)) => { app().update(|s| s.language = v.into()); crate::preload(); }
             _ => {}
         },
@@ -71,7 +73,7 @@ pub fn refresh() {
         let t = TRAY.lock();
         let Some(t) = t.as_ref() else { return };
         let _ = t.set_title(s.next_meeting_in_bar.then(|| title(&app().meetings.read(), session::now())).flatten());
-        let sig = format!("{last}{}{}{}{:?}", s.mic, s.language, s.next_meeting_in_bar, mics.iter().map(|m| &m.name).collect::<Vec<_>>());
+        let sig = format!("{last}{}{}{}{}{:?}", s.mic, s.language, s.profile, s.next_meeting_in_bar, mics.iter().map(|m| &m.name).collect::<Vec<_>>());
         if std::mem::replace(&mut *SHOWN.lock(), sig.clone()) != sig { if let Ok(m) = menu(app(), last, &mics) { let _ = t.set_menu(Some(m)); } }
     });
 }

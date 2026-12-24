@@ -5,7 +5,7 @@ use crate::db::Dictation;
 use crate::engine::{next_cut, Lang, RATE, TELLS};
 use crate::hotkey::{self, Key};
 use crate::native::Spot;
-use crate::{app, calendar, card, code, models, native, settings, text, tips, tray};
+use crate::{app, calendar, card, code, emoji, models, native, profile, settings, text, tips, tray};
 use parking_lot::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
@@ -199,7 +199,7 @@ pub fn rules(bundle: &str) -> text::Rules {
     let s = app().settings.read();
     let pairs = |k| app().db.pairs(k).unwrap_or_default().into_iter().map(|p| (p.a, p.b)).collect();
     text::Rules {
-        cleanup: s.cleanup.clone(), spoken_punctuation: s.spoken_punctuation, lists: s.lists, trailing_space: s.trailing_space,
+        cleanup: s.cleanup.clone(), spoken_punctuation: s.spoken_punctuation, lists: s.lists, emoji: s.emoji, profile: profile::active(&s.profile, bundle), trailing_space: s.trailing_space,
         dictionary: pairs("dictionary"), snippets: pairs("snippets"),
         style: s.styles.get(settings::category(bundle)).cloned().unwrap_or_default(),
     }
@@ -279,8 +279,8 @@ impl Job {
 
     fn save_note(&self, id: Option<i64>, parts: &[String]) -> Option<i64> {
         if parts.is_empty() { return id; }
-        let r = text::Rules { snippets: vec![], trailing_space: false, style: "formal".into(), ..rules("") };
-        let body = parts.iter().map(|p| text::finish(p, &r)).collect::<Vec<_>>().join(" ");
+        let r = text::Rules { snippets: vec![], trailing_space: false, style: "formal".into(), profile: Default::default(), ..rules("") };
+        let body = parts.iter().map(|p| text::finish(p, &r)).reduce(|a, b| if a.contains('\n') || b.contains('\n') { a + "\n" + &b } else { a + " " + &b }).unwrap_or_default();
         let meeting = calendar::current(&app().meetings.read(), self.ts).map(|m| m.title.clone()).filter(|t| !t.is_empty());
         let title = meeting.unwrap_or_else(|| body.split_whitespace().take(7).collect::<Vec<_>>().join(" "));
         let id = app().db.save_note("notes", id, self.ts, title.trim_end_matches(['.', ',']), &body, self.started.elapsed().as_millis() as i64).ok();
@@ -293,7 +293,20 @@ impl Job {
             report(View::Message(if raw.is_empty() { "No speech heard" } else { "Note saved" }.into()));
             return;
         }
-        let out = extras(text::finish(&raw, &rules(&self.target.0)), &self.target.0);
+        let spoken = raw.trim();
+        if let Some(p) = profile::command(spoken) {
+            app().update(|s| s.profile = p.into());
+            tray::refresh();
+            report(View::Message(format!("{} profile is on", profile::name(p))));
+            return;
+        }
+        let asked = if app().settings.read().emoji { emoji::describe(spoken) } else { None };
+        if asked == Some(emoji::Ask::Which) {
+            report(View::Message("Say which one, like “fire emoji”".into()));
+            store(&self.samples.lock(), spoken, "ok", self.ts, self.started.elapsed().as_millis() as i64, 0, &self.target.1);
+            return;
+        }
+        let out = if let Some(emoji::Ask::Text(t)) = asked { if app().settings.read().trailing_space { t + " " } else { t } } else { extras(text::finish(&raw, &rules(&self.target.0)), &self.target.0) };
         let released = self.ctl.released.lock().unwrap_or_else(Instant::now);
         let ms = released.duration_since(self.started).as_millis() as i64;
         if out.trim().is_empty() {

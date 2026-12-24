@@ -29,6 +29,12 @@ const LANGS = {
 };
 const key = () => B.keys.find((k) => k.id === B.settings.hotkey) || B.keys[0];
 const kbd = () => `<span class="kbd">${esc(key().symbol)} ${esc(key().label)}</span>`;
+const PROFILES = [
+  ['auto', 'Automatic', 'Coding in editors and terminals, Prompting in AI apps, Normal everywhere else.', 'wand-sparkles', ''],
+  ['normal', 'Normal', 'Clean text, as you said it.', 'style', 'Hi Raj, the build is ready.'],
+  ['coding', 'Coding', 'Writes symbols, camelCase and tech names.', 'hash', 'Call getUserName() in the API'],
+  ['prompting', 'Prompting', 'Drops filler and lays out your prompt in sections.', 'notetaker', 'Role: Senior engineer.\n\nTask: Find the cause.'],
+];
 const activeModel = () => (B.settings.language === 'hinglish' ? 'hinglish' : 'multilingual');
 const model = (id) => B.models.find((m) => m.id === id);
 
@@ -165,9 +171,13 @@ const PAGES = {
       ${cards([['formal', 'Formal.', 'Caps + Punctuation', 'Hey, are you free for lunch tomorrow? Let’s do 12 if that works for you.', '#eed7fe'], ['casual', 'Casual', 'Caps + Less punctuation', 'Hey are you free for lunch tomorrow? Let’s do 12 if that works for you', '#febaf3'], ['very_casual', 'very casual', 'No Caps + Less punctuation', 'hey are you free for lunch tomorrow? let’s do 12 if that works for you', '#7e1b33']], B.settings.styles[ui.tab] || 'formal', 'style')}</div>`;
   },
   transforms() {
-    return `<div class="wrap slim"><div class="head"><h1>Transforms</h1></div><div class="hero warm"><div><h2>Turn what you say into what you mean</h2><p>These run on every dictation, right before it’s typed.</p></div></div><div class="card set">
+    return `<div class="wrap slim"><div class="head"><h1>Transforms</h1></div><div class="hero warm"><div><h2>Turn what you say into what you mean</h2><p>These run on every dictation, right before it’s typed.</p></div></div>
+      <h2 class="serif sub">Profile</h2><div class="profiles" role="radiogroup" aria-label="Profile">${PROFILES.map(([id, n, about, ic, eg]) => `<button class="profile" role="radio" aria-checked="${B.settings.profile === id}" data-a="profile" data-v="${id}"><span class="pic">${icon(ic)}</span><b>${n}</b><span>${about}</span>${eg ? `<code>${esc(eg)}</code>` : ''}</button>`).join('')}</div>
+      <p class="hint">Change it by voice too: say “switch to coding profile”, or use the menu bar.</p>
+      <h2 class="serif sub">Formatting</h2><div class="card set">
       ${sw('spoken_punctuation', 'Spoken punctuation', 'Say “new line”, “new paragraph”, “question mark”, “full stop” or “purn viram”.')}
-      ${sw('lists', 'Bullet lists', 'Say “bullet point” before each item to get a list.')}
+      ${sw('lists', 'Smart lists', '“Number 1, … number 2, …” becomes (1), (2). “First point, … next point, …” or “in bullet points” becomes bullets.')}
+      ${sw('emoji', 'Spoken emoji', 'Say “fire emoji” to type 🔥, or “describe the fire emoji” to get what it means.')}
       ${sw('trailing_space', 'Space after each dictation', 'So the next one doesn’t run into the last word.')}</div></div>`;
   },
 };
@@ -352,7 +362,7 @@ const A = {
     if (!same) { const el = new Audio(URL.createObjectURL(new Blob([await call('audio_clip', { id })], { type: 'audio/wav' }))); player = { id, el }; el.onended = () => { player = null; render(); }; el.play(); }
     render();
   },
-  tab: (d) => { ui.tab = d.v; render(); }, style: (d) => save({ styles: { ...B.settings.styles, [ui.tab]: d.v } }), cleanup: (d) => save({ cleanup: d.v }),
+  tab: (d) => { ui.tab = d.v; render(); }, profile: (d) => save({ profile: d.v }), style: (d) => save({ styles: { ...B.settings.styles, [ui.tab]: d.v } }), cleanup: (d) => save({ cleanup: d.v }),
   hero: () => { ui.hero = false; localStorage.hero = 'off'; render(); }, sort: () => { ui.sort = ui.sort === 'az' ? 'new' : 'az'; toast(ui.sort === 'az' ? 'Sorted A to Z' : 'Newest first'); render(); },
   pair: (d) => pairDialog(d.v, d), unpair: async (d) => { await call('delete_pair', { kind: d.v, id: +d.id }); render(); }, import: (d) => importFile(d.v),
   newpad: async () => { ui.note.scratch = await call('save_note', { kind: 'scratch', id: null, title: '', body: '' }); await render(); $('#nb').focus(); },

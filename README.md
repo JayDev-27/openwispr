@@ -56,6 +56,12 @@ Now and then, a small card suggests something worth trying. One switch turns the
 </tr>
 </table>
 
+**Lists.** Say "number 1, fix the login, number 2, test it" for (1) and (2), or "first point, … next point, …" for bullets.
+
+**Profiles.** Coding writes `getUserName()` from "camel case get user name, open paren, close paren". Prompting lays a prompt out in sections: Role, Task, Output format. Automatic picks one from the app you're in, or say "switch to coding profile".
+
+**Emoji.** Say "fire emoji" for 🔥, or "describe the fire emoji" for what it means.
+
 It also drops um and uh, turns "question mark" into **?**, and sends finished notes to Slack, Gmail or Notion.
 
 ## 🚀 Quick start

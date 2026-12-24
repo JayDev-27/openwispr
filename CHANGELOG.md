@@ -2,6 +2,14 @@
 
 Notable changes to Open Wispr. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.3] - 2026-12-24
+
+- Smart lists: "number 1, … number 2, …" becomes (1), (2), and points such as "first point, … next point, …" or "in bullet points: …" become bullets
+- Say "fire emoji" to type 🔥, or "describe the fire emoji" for what it means
+- Profiles: Coding writes symbols, camelCase and tech names; Prompting drops filler and lays out sections. Automatic picks one from the app, and "switch to coding profile" works by voice
+- "Add a bullet point about cost" is no longer split into a list
+- A formatting problem can no longer lose a dictation
+
 ## [0.1.2] - 2026-12-24
 
 - Dictating with no text box selected shows a card with your text and a Copy button
