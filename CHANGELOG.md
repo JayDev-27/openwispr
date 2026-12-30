@@ -2,7 +2,7 @@
 
 Notable changes to Open Wispr. Versions follow [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [0.1.4] - 2026-12-30
 
 - Fixed: some apps got the text and still showed the "No text box selected" card
 - English and Hindi now use TinyASR, a download of about 35 MB instead of 0.6 GB
