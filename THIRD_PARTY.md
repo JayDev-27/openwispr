@@ -3,9 +3,10 @@
 | Component | Licence |
 |---|---|
 | [whisper.cpp / ggml](https://github.com/ggml-org/whisper.cpp), via [whisper-rs](https://codeberg.org/tazz4843/whisper-rs) | MIT / Unlicense |
-| [Silero VAD](https://github.com/snakers4/silero-vad) (bundled model) | MIT |
-| [OpenAI Whisper large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo) (downloaded; its vocabulary is bundled) | MIT |
+| [Silero VAD](https://github.com/snakers4/silero-vad) (bundled models) | MIT |
+| [OpenAI Whisper large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo) (its vocabulary is bundled; earlier versions downloaded the model) | MIT |
 | [Oriserve Whisper-Hindi2Hinglish-Apex](https://huggingface.co/Oriserve/Whisper-Hindi2Hinglish-Apex) (downloaded, quantised locally) | Apache 2.0 |
+| [TinyASR](https://github.com/dkaraush/tinyasr) (source in `vendor/tinyasr`, with its licence) and its [models](https://huggingface.co/TelegramMessenger/TinyASR) (downloaded) | Apache 2.0 |
 | [Tauri](https://tauri.app) | MIT / Apache 2.0 |
 | [emojis](https://github.com/rossmacarthur/emojis) (emoji names) | MIT / Apache 2.0, Unicode 3.0 |
 | [Figtree](https://github.com/erikdkennedy/figtree), [EB Garamond](https://github.com/octaviopardo/EBGaramond12) | SIL OFL 1.1 |

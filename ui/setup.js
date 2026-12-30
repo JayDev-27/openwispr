@@ -3,7 +3,7 @@ const many = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
 const wave = (n = 11) => `<span class="wv">${many(n, (i) => `<i style="--n:${(i * 3) % 7}"></i>`)}</span>`;
 const confetti = () => many(34, (i) => { const a = (i / 34) * 6.28, r = 110 + ((i * 37) % 110); return `<i class="cf" style="--c:${['#ffb627', '#9f6ebc', '#369188', '#ee7352', '#2c6d98'][i % 5]};--x:${Math.cos(a) * r}px;--y:${Math.sin(a) * r - 20}px;--r:${(i * 97) % 720}deg"></i>`; });
 
-export function createSetup({ $, esc, icon, LOGO, call, save, sw, size, key, model, activeModel, state, progress }) {
+export function createSetup({ $, esc, icon, LOGO, call, save, sw, size, key, model, activeModel, lang, state, progress }) {
   const root = $('#setup');
   let step = null, last = '', only = false, asked = {}, heard = '', timer = 0;
   const ORDER = ['welcome', 'mic', 'ax', 'voice', 'try', 'prefs', 'done'];
@@ -40,11 +40,14 @@ export function createSetup({ $, esc, icon, LOGO, call, save, sw, size, key, mod
     }),
     voice: (b) => {
       const id = activeModel(), m = model(id), p = progress()[id];
-      const opt = (lang, m, t, eg) => `<button class="opt" role="radio" aria-checked="${b.settings.language === lang}" data-a="setup" data-v="lang" data-l="${lang}"><b>${t}</b><span>${eg}</span><small>${model(m).installed ? 'Ready' : size(model(m).download)}</small></button>`;
+      const now = b.settings.language, main = ['en', 'hi', 'hinglish'];
+      const opt = (l, t, eg) => `<button class="opt" role="radio" aria-checked="${now === l}" data-a="setup" data-v="lang" data-l="${l}"><b>${t}</b><span>${eg}</span><small>${model(lang(l).pack).installed ? 'Ready' : size(model(lang(l).pack).download)}</small></button>`;
+      const more = b.languages.filter((l) => !main.includes(l.id)), other = !main.includes(now);
       return {
         tint: ['#fff1e0', '#ffcf8f', '#b9e4c9'], art: '<div class="swap"><span style="--n:0">Hello, how are you?</span><span style="--n:1">नमस्ते, कैसे हो?</span><span style="--n:2">Yaar, meeting kab hai?</span></div>',
-        title: 'How do you speak?', text: 'Pick one and I’ll fetch its speech model. It downloads once, then works without the internet.',
-        note: `<div class="opts" role="radiogroup" aria-label="Languages">${opt('en', 'multilingual', 'English', 'Hello, how are you?')}${opt('hi', 'multilingual', 'Hindi', 'नमस्ते, कैसे हो?')}${opt('hinglish', 'hinglish', 'Hinglish', 'Yaar, meeting kab hai?')}</div>${p ? bar(id) : m.installed ? ok('Speech model is ready') : ''}`,
+        title: 'How do you speak?', text: 'Pick one and I’ll fetch its speech model. It downloads once, then works without the internet. You can add more languages later in Settings.',
+        note: `<div class="opts" role="radiogroup" aria-label="Languages">${opt('en', 'English', 'Hello, how are you?')}${opt('hi', 'Hindi', 'नमस्ते, कैसे हो?')}${opt('hinglish', 'Hinglish', 'Yaar, meeting kab hai?')}</div>
+          <label class="more ${other ? 'on' : ''}"><span>${other ? 'Your language' : 'Another language'}</span><select id="morelang"><option value="" ${other ? '' : 'selected'} disabled>Choose from ${more.length}</option>${more.map((l) => `<option value="${l.id}" ${now === l.id ? 'selected' : ''}>${esc(l.name)} · ${esc(l.own)}</option>`).join('')}</select></label>${p ? bar(id) : m.installed ? ok('Speech model is ready') : ''}`,
         foot: m.installed || p ? btn('next', p ? 'Continue while it loads' : 'Continue') : btn('get', `Download ${size(m.download)}`) + later(),
       };
     },
@@ -103,6 +106,10 @@ export function createSetup({ $, esc, icon, LOGO, call, save, sw, size, key, mod
   // Leave the tick on screen for a moment, then move on.
   function granted(s) { if (step === s) { clearTimeout(timer); timer = setTimeout(() => step === s && next(), 1300); } }
 
+  // While choosing for the first time, a second choice replaces the first instead of adding to it.
+  const pickLang = (l) => { const s = state().settings; return save({ language: l, languages: s.onboarded ? [...new Set([...s.languages, l])] : [l] }); };
+  root.addEventListener('change', (e) => { if (e.target.id === 'morelang') pickLang(e.target.value); });
+
   let was = {};
   return {
     open() {
@@ -132,7 +139,7 @@ export function createSetup({ $, esc, icon, LOGO, call, save, sw, size, key, mod
       if (d.v === 'back') show(ORDER[ORDER.indexOf(step) - 1]);
       if (d.v === 'ask-mic') await call('permission', { kind: 'mic' });
       if (d.v === 'ask-ax') { await call('permission', { kind: 'ax' }); asked.ax = true; draw(); }
-      if (d.v === 'lang') await save({ language: d.l });
+      if (d.v === 'lang') await pickLang(d.l);
       if (d.v === 'key') { await save({ hotkey: d.k }); $('#say')?.focus(); }
       if (d.v === 'theme') await save({ theme: d.t });
       if (d.v === 'get') { const id = activeModel(); progress()[id] = { stage: 'Starting', progress: 0 }; draw(); await call('model_install', { id }); }

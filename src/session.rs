@@ -2,7 +2,7 @@
 use crate::audio::{self, MuteGuard, Recorder};
 use crate::bar::{self, View};
 use crate::db::Dictation;
-use crate::engine::{next_cut, Lang, RATE, TELLS};
+use crate::engine::{join, next_cut, Heard, Lang, RATE};
 use crate::hotkey::{self, Key};
 use crate::native::Spot;
 use crate::{app, calendar, card, code, emoji, models, native, profile, settings, text, tips, tray};
@@ -102,7 +102,7 @@ fn step(active: Option<Active>, msg: Option<Msg>) -> Option<Active> {
 
 fn paste_last() {
     match app().db.last_text() {
-        Some(t) if native::accessibility() => { put(t, &native::frontmost().0); }
+        Some(t) if native::accessibility() => { std::thread::spawn(move || put(t, &native::frontmost().0)); }
         Some(t) => { on_main(move || native::copy(&t)); report(View::Message("Copied. Allow Accessibility to auto-paste".into())); }
         None => report(View::Message("Nothing dictated yet".into())),
     }
@@ -117,21 +117,43 @@ fn put(t: String, bundle: &str) -> bool {
         // Finder would save the text as a file on the desktop.
         if bundle == "com.apple.finder" { at = Spot::Nowhere } else if settings::hides_focus(bundle) || !app().settings.read().onboarded { at = Spot::Text }
     }
-    if at != Spot::Nowhere { type_out(t.clone()); }
-    if at == Spot::Text { return true; }
-    card::copy(t.trim_end());
-    false
+    let landed = match at {
+        Spot::Text => { type_out(t.clone(), false); true }
+        Spot::Unsure => { type_out(t.clone(), true); was_taken() }
+        Spot::Nowhere => false,
+    };
+    if !landed { card::copy(t.trim_end()); }
+    landed
 }
+/// How long the text stays on the clipboard for the app to take.
+const PASTE: Duration = Duration::from_millis(400);
 /// Paste into the focused app, then put the clipboard back.
-fn type_out(t: String) {
-    on_main(move || native::paste(&t));
-    std::thread::spawn(|| { std::thread::sleep(Duration::from_millis(400)); on_main(native::paste_done); });
+fn type_out(t: String, watch: bool) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    on_main(move || { native::paste(&t, watch); let _ = tx.send(()); });
+    let _ = rx.recv_timeout(Duration::from_secs(1)); // `taken` is about this paste from here on
+    std::thread::spawn(|| { std::thread::sleep(PASTE); on_main(native::paste_done); });
+}
+/// Some apps take text without ever telling macOS that a text box has the cursor. They still have to
+/// read the clipboard to paste, so that settles it.
+fn was_taken() -> bool {
+    let until = Instant::now() + PASTE;
+    while Instant::now() < until {
+        if native::taken() { return true; }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    native::taken()
 }
 
 fn begin(mode: Mode) -> Option<Active> {
     let s = app().settings.read().clone();
-    let lang = Lang::parse(&s.language);
-    if !models::path(lang.model()).exists() {
+    let lang = Lang::of(&s);
+    if lang != Lang::Hinglish && !lang.missing().is_empty() {
+        crate::fetch_languages();
+        bar::show(View::Message("Getting your language ready, try again shortly".into()));
+        return None;
+    }
+    if !lang.missing().is_empty() {
         bar::show(View::Message("Download a speech model first".into()));
         crate::open_main("settings/models");
         return None;
@@ -195,28 +217,25 @@ fn store(pcm: &[f32], text: &str, status: &str, ts: i64, ms: i64, latency: i64, 
     }
 }
 
-pub fn rules(bundle: &str) -> text::Rules {
+pub fn rules(bundle: &str, heard: &[Heard]) -> text::Rules {
     let s = app().settings.read();
     let pairs = |k| app().db.pairs(k).unwrap_or_default().into_iter().map(|p| (p.a, p.b)).collect();
     text::Rules {
-        cleanup: s.cleanup.clone(), spoken_punctuation: s.spoken_punctuation, lists: s.lists, emoji: s.emoji, profile: profile::active(&s.profile, bundle), trailing_space: s.trailing_space,
+        cleanup: s.cleanup.clone(), spoken_punctuation: s.spoken_punctuation, lists: s.lists, emoji: s.emoji, profile: profile::active(&s.profile, bundle), trailing_space: s.trailing_space && !heard.last().and_then(|h| h.lang).is_some_and(|l| l.unspaced()),
+        foreign: heard.iter().any(|h| h.lang.is_some_and(|l| l.foreign())),
         dictionary: pairs("dictionary"), snippets: pairs("snippets"),
         style: s.styles.get(settings::category(bundle)).cloned().unwrap_or_default(),
     }
 }
-/// Dictionary spellings nudge the multilingual model; the Hinglish fine-tune ignores prompts.
-pub fn prompt(lang: Lang) -> String {
-    if lang == Lang::Hinglish { return String::new(); }
-    let w: Vec<String> = app().db.pairs("dictionary").unwrap_or_default().into_iter().take(40).map(|p| p.b).collect();
-    if w.is_empty() { String::new() } else { format!("{}.", w.join(", ")) }
-}
+/// Dictionary spellings nudge TinyASR; the Hinglish fine-tune ignores them.
+pub fn words() -> Vec<String> { app().db.pairs("dictionary").unwrap_or_default().into_iter().take(40).map(|p| p.b).collect() }
 
 struct Job { samples: Arc<Mutex<Vec<f32>>>, ctl: Arc<Ctl>, lang: Lang, note: bool, target: (String, String), started: Instant, ts: i64 }
 
 impl Job {
     fn run(self) {
         match self.transcribe() {
-            Ok(Some(raw)) => self.deliver(raw),
+            Ok(Some(heard)) => self.deliver(heard),
             Ok(None) => {}
             Err(e) => {
                 let ms = self.started.elapsed().as_millis() as i64;
@@ -227,49 +246,44 @@ impl Job {
     }
 
     /// Works while the user is still speaking, so little is left when the key is released.
-    fn transcribe(&self) -> anyhow::Result<Option<String>> {
+    fn transcribe(&self) -> anyhow::Result<Option<Vec<Heard>>> {
         let e = &app().engine;
         if !self.note && native::accessibility() { std::thread::spawn(native::spot); }
-        e.ensure(self.lang)?;
-        let prompt = prompt(self.lang);
-        let mut parts: Vec<String> = vec![];
+        e.ensure(&self.lang)?;
+        let words = words();
+        let mut parts: Vec<Heard> = vec![];
         let mut start = 0; // first sample not yet committed
-        let mut guess: Option<(usize, String)> = None; // transcript of start..n made during a pause
-        let mut detected = None;
+        let mut guess: Option<(usize, Heard)> = None; // transcript of start..n made during a pause
         let mut note_id = None;
         loop {
             if self.ctl.cancel.load(Ordering::Acquire) { return Ok(None); }
             let done = self.ctl.done.load(Ordering::Acquire);
             let seg: Vec<f32> = self.samples.lock()[start..].to_vec();
-            if self.lang == Lang::Hindi && detected.is_none() && seg.len() > TELLS {
-                if let Some((a, b)) = e.speech_bounds(&seg) { if b - a > TELLS { detected = Some(e.detect(&seg[a..b])?); } }
-            }
             if let Some(n) = next_cut(&seg, done) {
                 let t = match guess.take() {
                     Some((g, t)) if g <= n && e.speech_bounds(&seg[g..n]).is_none() => t,
-                    _ => e.transcribe(&seg[..n], self.lang, detected, &prompt)?,
+                    _ => e.transcribe(&seg[..n], &self.lang, &words)?,
                 };
-                if !t.is_empty() { parts.push(t); }
+                if !t.text.is_empty() { parts.push(t); }
                 if self.note {
                     self.samples.lock().drain(..start + n); // a long note mustn't pile up audio
                     start = 0;
                     note_id = self.save_note(note_id, &parts);
                 } else { start += n; }
-                detected = None; // people switch language between sentences
                 continue;
             }
             if done {
                 let t = match guess {
                     Some((g, t)) if seg.len() - g < RATE / 10 || e.speech_bounds(&seg[g..]).is_none() => t,
-                    _ => e.transcribe(&seg, self.lang, detected, &prompt)?,
+                    _ => e.transcribe(&seg, &self.lang, &words)?,
                 };
-                if !t.is_empty() { parts.push(t); }
+                if !t.text.is_empty() { parts.push(t); }
                 if self.note { self.save_note(note_id, &parts); }
-                return Ok(Some(parts.join(" ")));
+                return Ok(Some(parts));
             }
             let fresh = seg.len() - guess.as_ref().map_or(0, |g| g.0);
             if !self.note && fresh > RATE * 6 / 10 && paused(&seg) {
-                let t = e.transcribe(&seg, self.lang, detected, &prompt)?;
+                let t = e.transcribe(&seg, &self.lang, &words)?;
                 guess = Some((seg.len(), t));
                 continue;
             }
@@ -277,10 +291,13 @@ impl Job {
         }
     }
 
-    fn save_note(&self, id: Option<i64>, parts: &[String]) -> Option<i64> {
+    fn save_note(&self, id: Option<i64>, parts: &[Heard]) -> Option<i64> {
         if parts.is_empty() { return id; }
-        let r = text::Rules { snippets: vec![], trailing_space: false, style: "formal".into(), profile: Default::default(), ..rules("") };
-        let body = parts.iter().map(|p| text::finish(p, &r)).reduce(|a, b| if a.contains('\n') || b.contains('\n') { a + "\n" + &b } else { a + " " + &b }).unwrap_or_default();
+        let done: Vec<Heard> = parts.iter().map(|p| {
+            let r = text::Rules { snippets: vec![], trailing_space: false, style: "formal".into(), profile: Default::default(), ..rules("", std::slice::from_ref(p)) };
+            Heard { text: text::finish(&p.text, &r), lang: p.lang }
+        }).collect();
+        let body = if done.iter().any(|p| p.text.contains('\n')) { done.iter().map(|p| p.text.as_str()).collect::<Vec<_>>().join("\n") } else { join(&done) };
         let meeting = calendar::current(&app().meetings.read(), self.ts).map(|m| m.title.clone()).filter(|t| !t.is_empty());
         let title = meeting.unwrap_or_else(|| body.split_whitespace().take(7).collect::<Vec<_>>().join(" "));
         let id = app().db.save_note("notes", id, self.ts, title.trim_end_matches(['.', ',']), &body, self.started.elapsed().as_millis() as i64).ok();
@@ -288,7 +305,8 @@ impl Job {
         id
     }
 
-    fn deliver(self, raw: String) {
+    fn deliver(self, heard: Vec<Heard>) {
+        let raw = join(&heard);
         if self.note {
             report(View::Message(if raw.is_empty() { "No speech heard" } else { "Note saved" }.into()));
             return;
@@ -306,7 +324,7 @@ impl Job {
             store(&self.samples.lock(), spoken, "ok", self.ts, self.started.elapsed().as_millis() as i64, 0, &self.target.1);
             return;
         }
-        let out = if let Some(emoji::Ask::Text(t)) = asked { if app().settings.read().trailing_space { t + " " } else { t } } else { extras(text::finish(&raw, &rules(&self.target.0)), &self.target.0) };
+        let out = if let Some(emoji::Ask::Text(t)) = asked { if app().settings.read().trailing_space { t + " " } else { t } } else { extras(text::finish(&raw, &rules(&self.target.0, &heard)), &self.target.0) };
         let released = self.ctl.released.lock().unwrap_or_else(Instant::now);
         let ms = released.duration_since(self.started).as_millis() as i64;
         if out.trim().is_empty() {
@@ -375,9 +393,10 @@ pub fn on_main(f: impl FnOnce() + Send + 'static) { let _ = app().handle.run_on_
 /// Re-run a stored recording (Recover, Retry).
 pub fn redo(id: i64) -> anyhow::Result<String> {
     let pcm = audio::read_wav(&audio_file(id))?;
-    let lang = Lang::parse(&app().settings.read().language);
-    let raw = app().engine.transcribe_long(&pcm, lang, &prompt(lang))?;
-    let mut r = rules("");
+    let lang = Lang::of(&app().settings.read());
+    let heard = app().engine.transcribe_long(&pcm, &lang, &words())?;
+    let raw = join(&heard);
+    let mut r = rules("", &heard);
     r.trailing_space = false;
     let t = text::finish(&raw, &r);
     if t.is_empty() { anyhow::bail!("No speech found in this recording"); }

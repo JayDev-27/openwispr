@@ -6,7 +6,7 @@
 
 **Hold a key, speak, let go. Your words appear wherever you're typing.**
 
-Private dictation for Mac in English, Hindi and Hinglish. Free, open source, and it never touches your music.
+Private dictation for Mac in Hinglish, English, Hindi and dozens more languages. Free, open source, and it never touches your music.
 
 [![CI](https://github.com/JayDev-27/openwispr/actions/workflows/ci.yml/badge.svg)](https://github.com/JayDev-27/openwispr/actions/workflows/ci.yml)
 ![macOS 13 or later](https://img.shields.io/badge/macOS-13%2B-1a1a1a?logo=apple&logoColor=white)
@@ -24,10 +24,11 @@ Private dictation for Mac in English, Hindi and Hinglish. Free, open source, and
 
 ## ✨ Why Open Wispr
 
-- 🔒 **Your voice stays on your Mac.** Whisper runs on your own GPU. No account, no server, no word limit.
+- 🔒 **Your voice stays on your Mac.** The speech models run on your own machine. No account, no server, no word limit.
 - 🎧 **Your music plays on.** Some dictation tools dip or degrade playback. Open Wispr leaves the volume and audio quality alone.
 - ⚡ **It keeps up with you.** Speech is transcribed while you talk, so there's little left to do when you let go.
 - 🗣️ **It speaks Hinglish.** Mix English and Hindi in one sentence, or choose plain English or Hindi in Devanagari.
+- 🌍 **And your other languages.** Turn on the ones you speak in Settings → Languages, then pick one or let Open Wispr notice which you're using.
 
 ## 🎬 Meet the Flow Bar
 
@@ -66,7 +67,7 @@ It also drops um and uh, turns "question mark" into **?**, and sends finished no
 
 ## 🚀 Quick start
 
-You need a Mac with Apple silicon, macOS 13 or later, and about 1 GB of free memory while dictating.
+You need a Mac with Apple silicon, macOS 13 or later, and, for Hinglish, about 1 GB of free memory while dictating.
 
 **1. [Download the latest release](https://github.com/JayDev-27/openwispr/releases/latest)**, open the `.dmg`, and drag Open Wispr onto Applications.
 
@@ -74,7 +75,7 @@ You need a Mac with Apple silicon, macOS 13 or later, and about 1 GB of free mem
 
 **2. Open it from Applications.** The app isn't notarized by Apple yet, so macOS blocks it the first time. Go to System Settings → Privacy & Security, scroll down, and click **Open Anyway**.
 
-**3. Follow the setup.** It opens the first time and walks you through the microphone, Accessibility, your language and speech model (0.6 or 1.6 GB, once), and a first dictation.
+**3. Follow the setup.** It opens the first time and walks you through the microphone, Accessibility, your language and its speech model (about 35 MB, or 1.6 GB for Hinglish, once), and a first dictation.
 
 **4. Hold <kbd>right ⌥</kbd>, say something, and let go.**
 
@@ -115,16 +116,26 @@ You can change the dictation key in Settings → General.
 flowchart LR
     K["Hold ⌥"] --> M["Microphone"]
     M --> V["Split at pauses"]
-    V --> W["Whisper on the GPU"]
+    V --> W["Speech model<br/>on your Mac"]
     W --> T["Cleanup, style,<br/>dictionary, snippets"]
     T --> P["Your app"]
     T --> H[("History on<br/>your Mac")]
 ```
 
-| Languages | Model | Memory in use |
+| Languages | Model | Download |
 | --- | --- | --- |
-| Hinglish, in Roman letters | [Whisper Hindi2Hinglish Apex](https://huggingface.co/Oriserve/Whisper-Hindi2Hinglish-Apex) | about 0.8 GB |
-| English, or Hindi in Devanagari | [Whisper large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo) | similar |
+| Hinglish, in Roman letters | [Whisper Hindi2Hinglish Apex](https://huggingface.co/Oriserve/Whisper-Hindi2Hinglish-Apex), on the GPU | 1.6 GB |
+| English, Hindi in Devanagari, and every other language | [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR), on the CPU | about 35 MB each; related languages share one |
+
+<details>
+<summary><b>All the languages</b></summary>
+<br>
+
+Hinglish, English, Hindi, Afrikaans, Albanian, Amharic, Arabic (Algeria, Egypt, Gulf, Iraq, Levant, Libya, Mauritania, Morocco, Sudan, Tunisia, Yemen), Armenian, Assamese, Azerbaijani, Bashkir, Belarusian, Bengali, Bosnian, Bulgarian, Burmese, Cantonese, Chinese (Simplified, Traditional), Croatian, Czech, Danish, Dutch, Estonian, Finnish, French, Georgian, German, Greek, Gujarati, Hebrew, Hungarian, Icelandic, Indonesian, Italian, Japanese (Hiragana, Katakana), Kannada, Kazakh, Khmer, Korean, Kurdish (Kurmanji, Sorani), Kyrgyz, Lao, Latvian, Lithuanian, Macedonian, Malay, Malayalam, Marathi, Mongolian, Norwegian (Bokmål, Nynorsk), Odia, Persian, Polish, Portuguese, Punjabi, Romanian, Russian, Serbian (Cyrillic, Latin), Sinhala, Slovak, Slovenian, Spanish, Swedish, Tajik, Tamil, Tatar, Telugu, Thai, Turkish, Turkmen, Ukrainian, Urdu, Uzbek (Cyrillic, Latin, mixed with Russian), Vietnamese.
+
+Turn on as many as you like in Settings → Languages. "Detect automatically" listens for any of them except Hinglish; a single short word can be too little to tell them apart. Removing um and uh, spoken punctuation, lists and spoken emoji work in Hinglish, English and Hindi.
+
+</details>
 
 <details>
 <summary><b>Why doesn't it disturb music?</b></summary>
@@ -159,7 +170,6 @@ It offers `list_notes`, `search_notes` and `get_note`, all read-only.
 
 - [ ] Signed and notarized downloads
 - [ ] Homebrew install
-- [ ] More languages
 - [ ] Notes from system audio, for the other side of a call
 
 ## 🤝 Contributing

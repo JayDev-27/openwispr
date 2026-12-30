@@ -1,8 +1,10 @@
-//! Speech engine: Silero speech check + whisper.cpp on Metal.
+//! Speech engine: Silero speech check, then whisper.cpp on Metal for Hinglish or TinyASR for every other language.
+use crate::langs::{self, Language};
 use crate::models;
 use anyhow::{anyhow, Result};
 use parking_lot::Mutex;
 use std::path::PathBuf;
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 use whisper_rs::{
     FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters, WhisperState,
@@ -10,33 +12,54 @@ use whisper_rs::{
 };
 
 pub const RATE: usize = 16_000;
-/// Speech needed to tell English from Hindi.
-pub const TELLS: usize = RATE * 5 / 2;
 
 /// What the user speaks, and therefore which model and script we use.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Lang {
     /// English + Hindi + mixed speech, written in Roman letters.
     Hinglish,
-    English,
-    /// Hindi in Devanagari. Sentences spoken in English stay in English.
-    Hindi,
+    /// One language, or several to choose from by ear. Never empty.
+    Tiny(Vec<&'static Language>),
 }
 impl Lang {
-    pub fn parse(s: &str) -> Lang {
-        match s {
-            "en" => Lang::English,
-            "hi" => Lang::Hindi,
-            _ => Lang::Hinglish,
-        }
+    /// `chosen` is a language, "hinglish", or "detect" for any of the `enabled` ones.
+    pub fn new(chosen: &str, enabled: &[String]) -> Lang {
+        if chosen == models::HINGLISH { return Lang::Hinglish; }
+        let mut l: Vec<_> = if chosen == DETECT { enabled.iter().filter_map(|x| langs::find(x)).collect() } else { langs::find(chosen).into_iter().collect() };
+        if l.is_empty() { l.push(&langs::ALL[0]); }
+        Lang::Tiny(l)
     }
-    pub fn model(self) -> &'static str {
-        if self == Lang::Hinglish { models::HINGLISH } else { models::MULTI }
+    pub fn of(s: &crate::settings::Settings) -> Lang { Lang::new(&s.language, &s.languages) }
+    /// Everything that has to be downloaded first.
+    pub fn models(&self) -> Vec<&'static str> {
+        let Lang::Tiny(l) = self else { return vec![models::HINGLISH] };
+        let mut m: Vec<&str> = vec![];
+        for x in l { if !m.contains(&x.pack) { m.push(x.pack); } }
+        if l.len() > 1 { m.push(models::LID); }
+        m
     }
+    pub fn missing(&self) -> Vec<&'static str> { self.models().into_iter().filter(|m| !models::installed(m)).collect() }
+}
+/// The language setting that listens for any enabled language.
+pub const DETECT: &str = "detect";
+
+/// A transcript and what it's written in; `None` is Hinglish.
+#[derive(Clone, Default, Debug)]
+pub struct Heard { pub text: String, pub lang: Option<&'static Language> }
+/// Sentences in order, with a space between them where the script uses one.
+pub fn join(parts: &[Heard]) -> String {
+    let mut out = String::new();
+    let mut tight = true;
+    for p in parts.iter().filter(|p| !p.text.is_empty()) {
+        let bare = p.lang.is_some_and(|l| l.unspaced());
+        if !out.is_empty() && !(tight && bare) { out.push(' '); }
+        out.push_str(&p.text);
+        tight = bare;
+    }
+    out
 }
 
 struct Loaded {
-    id: &'static str,
     // `state` must drop before `_ctx`; fields drop in declaration order.
     state: WhisperState,
     _ctx: WhisperContext,
@@ -45,40 +68,86 @@ struct Loaded {
 #[derive(Default)]
 pub struct Engine {
     loaded: Mutex<Option<Loaded>>,
+    /// TinyASR downloads in memory, the latest used last. About 100 MB each.
+    packs: Mutex<Vec<(&'static str, Arc<tinyasr::Models>)>>,
+    lid: Mutex<Option<tinyasr::lid::Model>>,
+    /// The language last heard, for when a phrase is too short to tell.
+    last: Mutex<Option<&'static Language>>,
     vad: Mutex<Option<WhisperVadContext>>,
     last_used: Mutex<Option<Instant>>,
 }
 
 impl Engine {
     pub fn is_loaded(&self) -> bool {
-        self.loaded.try_lock().map(|l| l.is_some()).unwrap_or(true)
+        self.loaded.try_lock().map(|l| l.is_some()).unwrap_or(true) || self.packs.try_lock().map(|p| !p.is_empty()).unwrap_or(true)
     }
 
-    /// Load the model for `lang` if it is not the one already in memory.
-    pub fn ensure(&self, lang: Lang) -> Result<()> {
+    /// Load what `lang` needs if it is not in memory yet, and free what it doesn't.
+    pub fn ensure(&self, lang: &Lang) -> Result<()> {
         *self.last_used.lock() = Some(Instant::now());
+        let Lang::Tiny(l) = lang else {
+            self.packs.lock().clear();
+            *self.lid.lock() = None;
+            return self.ensure_whisper();
+        };
+        *self.loaded.lock() = None;
+        if l.len() > 1 { self.ensure_lid()?; } else { *self.lid.lock() = None; }
+        self.packs.lock().retain(|p| l.iter().any(|x| x.pack == p.0));
+        for x in l {
+            // With many languages the others load when they are first heard, in about 0.1 s.
+            if self.packs.lock().len() >= PACKS { break; }
+            self.pack(x.pack)?;
+        }
+        // The first speech check after an update takes seconds while macOS prepares Metal, so do it now.
+        if self.vad.lock().is_none() { self.speech_bounds(&vec![0.0; RATE]); }
+        Ok(())
+    }
+
+    fn ensure_whisper(&self) -> Result<()> {
         let mut slot = self.loaded.lock();
-        let id = lang.model();
-        if slot.as_ref().is_some_and(|l| l.id == id) {
-            return Ok(());
-        }
-        *slot = None; // free the old model first: only one is ever resident
-        let path = models::path(id);
-        if !path.exists() {
-            return Err(anyhow!("The speech model isn't downloaded yet"));
-        }
+        if slot.is_some() { return Ok(()); }
+        let path = models::path(models::HINGLISH);
+        if !path.exists() { return Err(anyhow!("The speech model isn't downloaded yet")); }
         let mut p = WhisperContextParameters::default();
         p.use_gpu(true).flash_attn(true);
         let ctx = WhisperContext::new_with_params(&path, p)?;
         let mut state = ctx.create_state()?;
         // Warm up so the first real dictation doesn't pay for Metal pipeline setup.
-        let _ = state.full(params("en", audio_ctx(0), "", 0.0), &vec![0.0f32; RATE + 1600]);
-        *slot = Some(Loaded { id, state, _ctx: ctx });
+        let _ = state.full(params(audio_ctx(0), 0.0), &vec![0.0f32; RATE + 1600]);
+        *slot = Some(Loaded { state, _ctx: ctx });
         Ok(())
+    }
+
+    fn ensure_lid(&self) -> Result<()> {
+        let mut slot = self.lid.lock();
+        if slot.is_some() { return Ok(()); }
+        let b = std::fs::read(models::path(models::LID)).map_err(|_| anyhow!("Language detection isn't downloaded yet"))?;
+        let mut m = tinyasr::lid::Model::from_bytes(&b).map_err(|e| anyhow!(e))?;
+        m.set_vad(silero()).map_err(|e| anyhow!(e))?;
+        m.set_threads(threads());
+        *slot = Some(m);
+        Ok(())
+    }
+
+    fn pack(&self, id: &'static str) -> Result<Arc<tinyasr::Models>> {
+        let mut packs = self.packs.lock();
+        if let Some(i) = packs.iter().position(|p| p.0 == id) {
+            let p = packs.remove(i);
+            packs.push(p);
+        } else {
+            let asr = std::fs::read(models::path(id)).map_err(|_| anyhow!("The speech model isn't downloaded yet"))?;
+            let mut m = tinyasr::Models::load(tinyasr::Files { asr: &asr, vad: silero() }).map_err(|e| anyhow!(e))?;
+            m.set_threads(threads());
+            if packs.len() >= PACKS { packs.remove(0); }
+            packs.push((id, Arc::new(m)));
+        }
+        Ok(packs[packs.len() - 1].1.clone())
     }
 
     pub fn unload(&self) {
         *self.loaded.lock() = None;
+        self.packs.lock().clear();
+        *self.lid.lock() = None;
     }
 
     pub fn idle_secs(&self) -> u64 {
@@ -110,48 +179,81 @@ impl Engine {
         Some(((first * FRAME).saturating_sub(pad), ((last + 1) * FRAME + pad).min(audio.len())))
     }
 
-    /// With Hindi chosen, notice a sentence spoken in English. A short phrase is always Hindi: a
-    /// second or two of speech is too little to tell ("haan, theek hai" was heard as English).
-    pub fn detect(&self, audio: &[f32]) -> Result<&'static str> {
-        if audio.len() < TELLS { return Ok("hi"); }
-        let mut slot = self.loaded.lock();
-        let l = slot.as_mut().ok_or_else(|| anyhow!("model not loaded"))?;
-        l.state.pcm_to_mel(audio, 4)?;
-        let (_, probs) = l.state.lang_detect(0, 4)?;
-        let p = |c: &str| whisper_rs::get_lang_id(c).and_then(|i| probs.get(i as usize).copied()).unwrap_or(0.0);
-        // Spoken Hindi and Urdu are the same to the detector; count both as Hindi. The user chose
-        // Hindi, so English has to be clearly ahead.
-        Ok(if 2.0 * (p("hi") + p("ur")) > p("en") { "hi" } else { "en" })
+    /// The enabled languages this may be, best first. When it's hard to tell, the one heard last comes first.
+    fn detect(&self, audio: &[f32], among: &[&'static Language]) -> Result<Vec<&'static Language>> {
+        if among.len() == 1 { return Ok(among.to_vec()); }
+        self.ensure_lid()?;
+        let codes: Vec<&str> = among.iter().map(|l| l.code).collect();
+        let heard = self.lid.lock().as_ref().and_then(|m| m.detect(audio, &codes));
+        let last = self.last.lock().filter(|l| among.contains(l));
+        let guess = heard.as_ref().and_then(|(c, _)| among.iter().find(|l| l.code.eq_ignore_ascii_case(c)).copied());
+        let sure = heard.is_some_and(|(_, p)| p >= SURE);
+        let mut out: Vec<&'static Language> = vec![];
+        for l in (if sure { [guess, last] } else { [last, guess] }).into_iter().flatten().chain(among.iter().copied()) { if !out.contains(&l) { out.push(l); } }
+        out.truncate(TRIES);
+        Ok(out)
     }
 
-    /// Transcribe up to ~28 s of 16 kHz mono audio. Empty string when there is no speech.
-    pub fn transcribe(&self, audio: &[f32], lang: Lang, detected: Option<&'static str>, prompt: &str) -> Result<String> {
-        let Some((a, b)) = self.speech_bounds(audio) else { return Ok(String::new()) };
-        self.ensure(lang)?;
+    /// Transcribe up to ~28 s of 16 kHz mono audio. Empty when there is no speech. `words` are spellings to prefer.
+    pub fn transcribe(&self, audio: &[f32], lang: &Lang, words: &[String]) -> Result<Heard> {
+        let Some((a, b)) = self.speech_bounds(audio) else { return Ok(Heard::default()) };
         let mut pcm = audio[a..b].to_vec();
         normalise(&mut pcm);
+        let heard = match lang {
+            Lang::Hinglish => Heard { text: self.hinglish(pcm)?, lang: None },
+            Lang::Tiny(among) => {
+                *self.loaded.lock() = None;
+                let mut h = Heard::default();
+                // The wrong language often hears nothing at all in a short phrase.
+                for l in self.detect(&pcm, among)? {
+                    h = Heard { text: self.tiny(pcm.clone(), l, words)?, lang: Some(l) };
+                    if !h.text.is_empty() { *self.last.lock() = Some(l); break; }
+                }
+                h
+            }
+        };
+        *self.last_used.lock() = Some(Instant::now());
+        Ok(heard)
+    }
+
+    fn tiny(&self, speech: Vec<f32>, l: &'static Language, words: &[String]) -> Result<String> {
+        let m = self.pack(l.pack)?;
+        // Without a moment of quiet first, the model can miss the opening word or a whole short phrase.
+        // Of 0 to 1 s, half a second got the fewest letters wrong over 39 clips in 31 languages.
+        // It also needs a pause at the end to hear that the sentence is over.
+        let mut pcm = vec![0.0; RATE / 2];
+        pcm.extend(speech);
+        pcm.resize(pcm.len() + RATE / 2, 0.0);
+        let mut t = tinyasr::Transcription::new(&m, l.code, tinyasr::DEFAULT_BEAM).map_err(|e| anyhow!(e))?;
+        let words: Vec<&str> = words.iter().map(String::as_str).collect();
+        t.set_context_phrases(&words, NUDGE);
+        t.push(&pcm);
+        t.finish();
+        let mut s = String::new();
+        for w in t.flatten() {
+            if !w.join && !s.is_empty() { s.push(' '); }
+            s.push_str(&w.text);
+        }
+        Ok(ended(s.trim()))
+    }
+
+    fn hinglish(&self, mut pcm: Vec<f32>) -> Result<String> {
+        self.ensure(&Lang::Hinglish)?;
         let seconds = pcm.len() as f32 / RATE as f32;
         // whisper.cpp refuses clips under 1 s, and a little trailing silence stops clipped endings.
         pcm.resize((pcm.len() + RATE / 4).max(RATE + RATE / 10), 0.0);
-        let code = match lang {
-            Lang::Hinglish | Lang::English => "en", // the Hinglish model was trained with the "en" tag
-            Lang::Hindi => match detected {
-                Some(c) => c,
-                None => self.detect(&pcm)?,
-            },
-        };
         let ctx = audio_ctx(pcm.len());
         let mut slot = self.loaded.lock();
         let state = &mut slot.as_mut().ok_or_else(|| anyhow!("model not loaded"))?.state;
-        state.full(params(code, ctx, prompt, 0.0), &pcm)?;
+        state.full(params(ctx, 0.0), &pcm)?;
         let mut text = collect(state);
         if confidence(state) < UNSURE || looks_broken(&text, seconds) {
             // The short encoder window sometimes drops or garbles words, and the model's own
             // confidence shows it. Redo those with the full window.
-            state.full(params(code, 0, prompt, 0.0), &pcm)?;
+            state.full(params(0, 0.0), &pcm)?;
             text = collect(state);
             if looks_broken(&text, seconds) {
-                state.full(params(code, 0, "", 0.2), &pcm)?;
+                state.full(params(0, 0.2), &pcm)?;
                 text = collapse_loops(&collect(state));
             }
         }
@@ -159,25 +261,55 @@ impl Engine {
         if text.trim_matches(|c: char| !c.is_alphanumeric()).eq_ignore_ascii_case("nan") {
             text.clear();
         }
-        *self.last_used.lock() = Some(Instant::now());
         Ok(text)
     }
 
     /// Transcribe audio of any length by cutting it at pauses.
-    pub fn transcribe_long(&self, audio: &[f32], lang: Lang, prompt: &str) -> Result<String> {
+    pub fn transcribe_long(&self, audio: &[f32], lang: &Lang, words: &[String]) -> Result<Vec<Heard>> {
         self.ensure(lang)?;
-        let mut out: Vec<String> = vec![];
+        let mut out = vec![];
         let mut start = 0;
         while start < audio.len() {
             let end = next_cut(&audio[start..], true).map(|n| start + n).unwrap_or(audio.len());
-            let t = self.transcribe(&audio[start..end], lang, None, prompt)?;
-            if !t.is_empty() {
-                out.push(t);
-            }
+            let t = self.transcribe(&audio[start..end], lang, words)?;
+            if !t.text.is_empty() { out.push(t); }
             start = end;
         }
-        Ok(out.join(" "))
+        Ok(out)
     }
+}
+
+/// How many TinyASR downloads stay in memory at once.
+const PACKS: usize = 3;
+/// How sure the detector has to be before we switch language. On test clips, sentences scored above 0.75, and
+/// phrases of about a second it got wrong scored 0.11.
+const SURE: f32 = 0.2;
+/// How many languages to try on a phrase before deciding that nobody said anything.
+const TRIES: usize = 5;
+/// How hard to push for the user's own spellings. At 2.5 they change nothing; at 6 they turn up unspoken.
+const NUDGE: f32 = 4.0;
+
+/// TinyASR trails off with "..." when it thinks the speaker will go on. Here they let go of the key.
+fn ended(t: &str) -> String {
+    match t.strip_suffix("...").or(t.strip_suffix('…')) {
+        Some(s) if !s.is_empty() => format!("{}.", s.trim_end()),
+        _ => t.into(),
+    }
+}
+
+/// The performance cores, up to the four TinyASR makes good use of.
+fn threads() -> usize {
+    crate::native::fast_cores().clamp(1, 4)
+}
+
+/// TinyASR's copy of Silero, which ships inside the binary.
+fn silero() -> &'static [u8] {
+    static B: OnceLock<Vec<u8>> = OnceLock::new();
+    B.get_or_init(|| {
+        let mut v = vec![];
+        let _ = std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(&include_bytes!("../assets/silero-vad.onnx.gz")[..]), &mut v);
+        v
+    })
 }
 
 /// Average token log-probability below which a short-window result is redone. On test clips every
@@ -203,10 +335,10 @@ fn audio_ctx(samples: usize) -> i32 {
     (((want + 63) / 64) * 64).clamp(768, 1500)
 }
 
-fn params<'a>(lang: &'a str, ctx: i32, prompt: &str, temp_inc: f32) -> FullParams<'a, 'a> {
+fn params(ctx: i32, temp_inc: f32) -> FullParams<'static, 'static> {
     let mut p = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
     p.set_n_threads(4);
-    p.set_language(Some(lang));
+    p.set_language(Some("en")); // the Hinglish model was trained with the "en" tag
     p.set_translate(false);
     p.set_no_context(true);
     p.set_no_timestamps(true);
@@ -220,9 +352,6 @@ fn params<'a>(lang: &'a str, ctx: i32, prompt: &str, temp_inc: f32) -> FullParam
     p.set_print_realtime(false);
     p.set_print_timestamps(false);
     p.set_print_special(false);
-    if !prompt.is_empty() {
-        p.set_initial_prompt(prompt);
-    }
     p
 }
 
@@ -335,6 +464,22 @@ mod tests {
         assert!(next_cut(&tone(5.0, 0.3), false).is_none());
         let long = next_cut(&tone(26.0, 0.3), false).unwrap() / RATE;
         assert!((17..=24).contains(&long));
+    }
+    #[test]
+    fn picks_models() {
+        let on = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(Lang::new("hinglish", &[]).models(), ["hinglish"]);
+        assert_eq!(Lang::new("hi", &on(&["en", "hi"])).models(), ["hi-mr-ur"]);
+        assert_eq!(Lang::new(DETECT, &on(&["hinglish", "en", "ru", "hi"])).models(), ["en-ru-uk", "hi-mr-ur", "tinylid"]);
+        assert_eq!(Lang::new("klingon", &[]).models(), ["en-ru-uk"]);
+    }
+    #[test]
+    fn joins_scripts() {
+        let h = |t: &str, l: &str| Heard { text: t.into(), lang: langs::find(l) };
+        assert_eq!(join(&[h("Hi.", "en"), h("", "en"), h("Bye.", "en")]), "Hi. Bye.");
+        assert_eq!(join(&[h("你好。", "zh-Hans"), h("再见。", "zh-Hans"), h("Bye.", "en")]), "你好。再见。 Bye.");
+        assert_eq!(ended("Yes..."), "Yes.");
+        assert_eq!(ended("..."), "...");
     }
     #[test]
     fn spots_loops() {

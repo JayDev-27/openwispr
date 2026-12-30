@@ -1,4 +1,4 @@
-//! Commands: `open-wispr mcp` serves notes to AI apps; `convert|bench|mics|capture-check` are for development.
+//! Commands: `open-wispr mcp` serves notes to AI apps; `convert|install|bench|mics|capture-check` are for development.
 use crate::{audio, engine::*, models};
 use std::path::Path;
 use std::sync::{atomic::AtomicU32, Arc};
@@ -16,22 +16,30 @@ pub fn run(a: &[String]) -> bool {
         }
         ["bench", lang, files @ ..] => {
             whisper_rs::install_logging_hooks();
-            let (e, lang) = (Engine::default(), Lang::parse(lang));
+            // "en", "hinglish", or several to detect between: "en,hi,fr"
+            let on: Vec<String> = lang.split(',').map(String::from).collect();
+            let (e, lang) = (Engine::default(), Lang::new(if on.len() > 1 { DETECT } else { lang }, &on));
             let t = Instant::now();
-            e.ensure(lang).expect("load");
+            e.ensure(&lang).expect("load");
             println!("load+warm {:?}", t.elapsed());
+            let words: Vec<String> = std::env::var("OW_WORDS").map(|w| w.split(',').map(String::from).collect()).unwrap_or_default();
             for f in files {
                 let pcm = audio::read_wav(Path::new(f)).expect("wav");
                 let mut ms = vec![];
                 let mut out = String::new();
                 for _ in 0..std::env::var("OW_RUNS").ok().and_then(|v| v.parse().ok()).unwrap_or(3) {
                     let t = Instant::now();
-                    out = e.transcribe_long(&pcm, lang, "").expect("transcribe");
+                    let h = e.transcribe_long(&pcm, &lang, &words).expect("transcribe");
+                    out = format!("[{}] {}", h.last().and_then(|h| h.lang).map_or("-", |l| l.id), join(&h));
                     ms.push(t.elapsed().as_millis());
                 }
                 println!("{:5.1}s audio  {:?} ms  {}\n    {out}", pcm.len() as f32 / RATE as f32, ms, f.rsplit('/').next().unwrap());
             }
         }
+        ["install", ids @ ..] => for id in ids {
+            models::install(id, &Default::default(), &mut |_, _| {}).unwrap_or_else(|e| panic!("{id}: {e}"));
+            println!("{id} installed");
+        },
         // Runs each line of standard input through the text pipeline.
         ["format", profile] => {
             let r = crate::text::Rules { cleanup: "light".into(), spoken_punctuation: true, lists: true, emoji: true, profile: crate::profile::active(profile, ""), style: "formal".into(), ..Default::default() };

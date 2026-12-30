@@ -12,6 +12,8 @@ pub struct Rules {
     pub emoji: bool,
     pub profile: Profile,
     pub trailing_space: bool,
+    /// Neither English nor Hindi: leave out everything that looks for English or Hindi words.
+    pub foreign: bool,
     /// (heard as, write as); an empty "heard as" only hints the spelling.
     pub dictionary: Vec<(String, String)>,
     pub snippets: Vec<(String, String)>,
@@ -41,6 +43,7 @@ pub fn finish(raw: &str, r: &Rules) -> String {
 fn shape(raw: &str, r: &Rules) -> String {
     let mut t = strip_noise(raw);
     if t.is_empty() { return t; }
+    if r.foreign { return shape_foreign(t, r); }
     if r.cleanup != "none" {
         t = re!(r"(?i)(^|[\s,])(?:u+h+m*|u+m+|e+r+m+|h+m+m+)\b[,.]?").replace_all(&t, "$1").into_owned();
     }
@@ -68,6 +71,23 @@ fn shape(raw: &str, r: &Rules) -> String {
         if let Some(w) = word(k) { t = w.replace_all(&t, NoExpand(text)).into_owned(); }
     }
     if r.trailing_space && !t.ends_with('\n') { t.push(' '); }
+    t
+}
+
+/// TinyASR already writes these languages with capitals and punctuation, so only the user's own words and
+/// style are applied. English rules would delete the German "um" or close up the French " ?".
+fn shape_foreign(mut t: String, r: &Rules) -> String {
+    for (heard, write) in &r.dictionary {
+        if let Some(w) = word(if heard.trim().is_empty() { write } else { heard }) { t = w.replace_all(&t, NoExpand(write.trim())).into_owned(); }
+    }
+    t = re!(r"[ \t]+").replace_all(t.trim(), " ").into_owned();
+    let bare = |s: &str| s.trim().trim_end_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    if let Some((_, text)) = r.snippets.iter().find(|(k, _)| bare(k) == bare(&t)) { return text.clone(); }
+    t = style(&t, if r.profile == Profile::Coding { "formal" } else { &r.style });
+    for (k, text) in &r.snippets {
+        if let Some(w) = word(k) { t = w.replace_all(&t, NoExpand(text)).into_owned(); }
+    }
+    if r.trailing_space { t.push(' '); }
     t
 }
 
@@ -142,7 +162,12 @@ fn style(t: &str, s: &str) -> String {
     t
 }
 
-pub fn count_words(t: &str) -> i64 { t.split_whitespace().filter(|w| w.chars().any(char::is_alphanumeric)).count() as i64 }
+/// Chinese and Japanese have no spaces, so there every two characters count as a word.
+pub fn count_words(t: &str) -> i64 {
+    let cjk = |c: &char| matches!(c, '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}');
+    let packed = t.chars().filter(cjk).count() as i64;
+    (packed + 1) / 2 + t.split(|c: char| c.is_whitespace() || cjk(&c)).filter(|w| w.chars().any(char::is_alphanumeric)).count() as i64
+}
 
 #[cfg(test)]
 mod tests {
@@ -178,6 +203,17 @@ mod tests {
         assert_eq!(finish("My email address.", &r), "a$1@b.co");
         assert_eq!(finish("Send it to my email address please.", &r), "Send it to a$1@b.co please.");
         assert_eq!(finish("यार कल मिलते हैं।", &r), "यार कल मिलते हैं।");
+    }
+    #[test]
+    fn other_languages_keep_their_words() {
+        let r = Rules { foreign: true, trailing_space: true, dictionary: vec![("".into(), "GitHub".into())], ..rules("formal") };
+        assert_eq!(finish("Um acht Uhr, um es kurz zu machen.", &r), "Um acht Uhr, um es kurz zu machen. ");
+        assert_eq!(finish("Um dia, um amigo no github.", &r), "Um dia, um amigo no GitHub. ");
+        assert_eq!(finish("Ça va ? Oui !", &r), "Ça va ? Oui ! ");
+        assert_eq!(finish("გამარჯობა.", &r), "გამარჯობა. ");
+        assert_eq!(count_words("Hello there, world."), 3);
+        assert_eq!(count_words("यार कल मिलते हैं।"), 4);
+        assert_eq!(count_words("今天天气很好。"), 3);
     }
     fn with(p: Profile, style: &str) -> Rules { Rules { profile: p, ..rules(style) } }
     #[test]

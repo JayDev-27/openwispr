@@ -33,6 +33,9 @@ regex = "1"
 anyhow = "1"
 parking_lot = "0.12"
 emojis = "0.9.1"
+flate2 = "1"
+# Vendored: the crates.io release is an older one under the GPL, and the git repository is 2 GB.
+tinyasr = { path = "vendor/tinyasr" }
 
 [profile.release]
 opt-level = 3

@@ -9,6 +9,7 @@ mod db;
 mod emoji;
 mod engine;
 mod hotkey;
+mod langs;
 mod lists;
 mod mcp;
 mod models;
@@ -62,14 +63,19 @@ fn e(x: impl std::fmt::Display) -> String { x.to_string() }
 
 fn model_list() -> Value {
     let live = app().installs.lock();
-    models::SPECS.iter().map(|s| json!({
-        "id": s.id, "name": s.name, "about": s.about, "source": s.source, "download": s.download_bytes,
-        "installed": models::path(s.id).exists(), "installing": live.contains_key(s.id),
-    })).collect()
+    let mut all: Vec<Value> = models::specs().map(|s| json!({
+        "id": s.id, "name": s.name(), "about": s.about(), "source": s.source(), "download": s.download_bytes,
+        "installed": models::installed(s.id), "installing": live.contains_key(s.id),
+    })).collect();
+    if let Ok(f) = std::fs::metadata(models::path(models::OLD)) {
+        all.push(json!({"id": models::OLD, "name": "Whisper large-v3-turbo", "about": "Wrote English and Hindi in earlier versions. Nothing uses it now, so you can remove it.", "source": "OpenAI · MIT", "download": f.len(), "installed": true, "installing": false}));
+    }
+    all.into()
 }
 #[tauri::command]
 fn boot() -> Value {
     json!({
+        "languages": langs::ALL.iter().map(|l| json!({"id": l.id, "name": l.name, "own": l.own, "pack": l.pack})).collect::<Vec<_>>(),
         "settings": *app().settings.read(), "models": model_list(), "mics": audio::mics(), "autoMic": audio::choose("auto"),
         "mic": native::mic_status(), "accessibility": native::accessibility(), "ram": native::ram_gb(), "version": env!("CARGO_PKG_VERSION"),
         "keys": hotkey::KEYS.iter().map(|k| json!({"id": k.0, "symbol": k.1, "label": k.2})).collect::<Vec<_>>(),
@@ -84,14 +90,19 @@ fn set_settings(patch: serde_json::Map<String, Value>) -> Res<()> {
     let old = app().settings.read().clone();
     let mut v = serde_json::to_value(&old).map_err(e)?;
     for (k, x) in patch { v[k] = x; }
-    let new: Settings = serde_json::from_value(v).map_err(e)?;
+    let mut new: Settings = serde_json::from_value(v).map_err(e)?;
+    new.check_languages();
     if new.launch_at_login != old.launch_at_login { native::set_login_item(new.launch_at_login)?; }
     app().update(|s| *s = new.clone());
     if new.hotkey != old.hotkey { hotkey::set_key(&new.hotkey); }
     if new.show_dock != old.show_dock { dock_icon(new.show_dock); }
     if new.show_bar != old.show_bar || new.bar_position != old.bar_position { bar::refresh(); }
     if new.keep_audio_days != old.keep_audio_days { std::thread::spawn(expire_audio); }
-    if new.language != old.language { preload(); }
+    if new.language != old.language || new.languages != old.languages {
+        if new.onboarded { fetch_languages(); }
+        preload();
+        std::thread::spawn(tray::refresh);
+    }
     hotkey::NOTE_KEY.store(new.note_shortcut, Ordering::Relaxed);
     if new.code_project != old.code_project { std::thread::spawn(index_project); }
     std::thread::spawn(tips::refresh_calendar);
@@ -166,6 +177,14 @@ fn model_install(id: String) {
         preload();
     });
 }
+/// Download what the enabled languages still need. They're about 35 MB each; Hinglish is far bigger, so that one
+/// waits for its own button.
+pub fn fetch_languages() {
+    let s = app().settings.read().clone();
+    let mut need = engine::Lang::of(&s).missing();
+    for l in s.languages.iter().filter_map(|l| langs::find(l)) { if !models::installed(l.pack) && !need.contains(&l.pack) { need.push(l.pack); } }
+    for id in need.into_iter().filter(|id| *id != models::HINGLISH) { model_install(id.into()); }
+}
 #[tauri::command]
 fn model_cancel(id: String) { if let Some(c) = app().installs.lock().get(&id) { c.store(true, Ordering::Relaxed); } }
 #[tauri::command(async)]
@@ -234,8 +253,8 @@ fn reset_app() {
 /// Load the active model ahead of the first dictation.
 pub fn preload() {
     std::thread::spawn(|| {
-        let lang = engine::Lang::parse(&app().settings.read().language);
-        if models::path(lang.model()).exists() { let _ = app().engine.ensure(lang); }
+        let lang = engine::Lang::of(&app().settings.read());
+        if lang.missing().is_empty() { let _ = app().engine.ensure(&lang); }
     });
 }
 fn expire_audio() {

@@ -19,14 +19,13 @@ const size = (b) => (b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6
 
 let B; // everything boot() returns
 let page = 'home';
-let ui = { notesTab: 'today', find: null, limit: 100, tab: 'personal', q: null, sort: 'new', note: {}, set: 'general', setq: '', recording: '', progress: {}, hero: localStorage.hero !== 'off' };
+let ui = { notesTab: 'today', find: null, limit: 100, tab: 'personal', q: null, sort: 'new', note: {}, set: 'general', setq: '', langq: '', recording: '', progress: {}, hero: localStorage.hero !== 'off' };
 let player;
 
-const LANGS = {
-  en: ['English', 'Hello, how are you?'],
-  hi: ['Hindi', 'नमस्ते, कैसे हो?'],
-  hinglish: ['Hinglish', 'Yaar, meeting kab hai?'],
-};
+const HINGLISH = { id: 'hinglish', name: 'Hinglish', own: 'Hindi and English mixed, in Roman letters', pack: 'hinglish' };
+const lang = (id) => (id === 'hinglish' ? HINGLISH : B.languages.find((l) => l.id === id));
+const langName = () => (B.settings.language === 'detect' ? 'Detect automatically' : lang(B.settings.language).name);
+const detectable = () => B.settings.languages.filter((l) => l !== 'hinglish').length > 1;
 const key = () => B.keys.find((k) => k.id === B.settings.hotkey) || B.keys[0];
 const kbd = () => `<span class="kbd">${esc(key().symbol)} ${esc(key().label)}</span>`;
 const PROFILES = [
@@ -35,7 +34,7 @@ const PROFILES = [
   ['coding', 'Coding', 'Writes symbols, camelCase and tech names.', 'hash', 'Call getUserName() in the API'],
   ['prompting', 'Prompting', 'Drops filler and lays out your prompt in sections.', 'notetaker', 'Role: Senior engineer.\n\nTask: Find the cause.'],
 ];
-const activeModel = () => (B.settings.language === 'hinglish' ? 'hinglish' : 'multilingual');
+const activeModel = () => lang(B.settings.language === 'detect' ? B.settings.languages.find((l) => l !== 'hinglish') : B.settings.language).pack;
 const model = (id) => B.models.find((m) => m.id === id);
 
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2600); }
@@ -103,7 +102,7 @@ function row(d) {
       <button class="ib ${d.flagged ? 'flagged' : ''}" data-a="flag" data-id="${d.id}" data-on="${d.flagged ? '' : 1}" aria-label="${d.flagged ? 'Remove flag' : 'Flag a mistake'}">${icon('flag')}</button>
       <button class="ib" data-a="more" data-id="${d.id}" data-audio="${d.audio ? 1 : ''}" data-info="${esc(`${d.app || 'Unknown app'} · ${(d.latency / 1000).toFixed(2)} s after release`)}" aria-label="More">${icon('ellipsis')}</button></div>`
     : `<div class="acts"><button class="ib" data-a="drop" data-id="${d.id}" aria-label="Delete">${icon('trash-2')}</button></div>`;
-  const text = d.status === 'ok' ? `<div class="tx">${esc(d.text)}</div>`
+  const text = d.status === 'ok' ? `<div class="tx" dir="auto">${esc(d.text)}</div>`
     : `<div class="tx off">${d.status === 'dismissed' ? 'This transcription was dismissed.' : "This one couldn't be transcribed."} ${d.audio ? `<button class="link" data-a="redo" data-id="${d.id}">${d.status === 'dismissed' ? 'Recover' : 'Try again'}</button>` : ''}</div>`;
   return `<div class="d"><time>${clock(d.ts)}</time>${text}${acts}</div>`;
 }
@@ -117,7 +116,7 @@ const PAGES = {
     for (const d of list) { const k = startOf(d.ts); groups.set(k, [...(groups.get(k) || []), d]); }
     if (!ui.find && !groups.has(today())) groups.set(today(), []);
     const search = ui.find === null ? `<button class="ib" data-a="find" aria-label="Search dictations">${icon('search')}</button>` : `<input class="find" id="find" type="search" placeholder="Search dictations" value="${esc(ui.find)}" data-i="find">`;
-    const blocks = [...groups].sort((a, b) => b[0] - a[0]).map(([k, v], i) => `<div class="lhead"><span class="label">${k === today() ? 'Today’s dictations' : dayName(k)}</span><small>${i ? '' : 'Powered by Whisper, on this Mac'}</small>${i ? '' : search}</div>
+    const blocks = [...groups].sort((a, b) => b[0] - a[0]).map(([k, v], i) => `<div class="lhead"><span class="label">${k === today() ? 'Today’s dictations' : dayName(k)}</span><small>${i ? '' : 'Transcribed on this Mac'}</small>${i ? '' : search}</div>
       <div class="list">${v.length ? v.map(row).join('') : `<div class="empty"><b>Nothing dictated yet today</b>Hold ${kbd()} in any app and speak. Let go to type it.</div>`}</div>`).join('')
       || `<div class="lhead"><span class="label">Results</span><small></small>${search}</div><div class="list"><div class="empty"><b>No matches</b>Try a different word.</div></div>`;
     return `<div class="wrap"><h1>Welcome back, ${esc(B.settings.name)}</h1><div class="home"><div>
@@ -230,8 +229,16 @@ const calBtn = (i) => (B.settings.calendar && B.calendar === 3 ? (B.calendars[i]
 const sendBtn = (k) => (B.settings.connectors.includes(k) ? act('connector', k, 'Disconnect', 'line') : act('connector', k, 'Connect', 'line'));
 const mcpBtn = (k, n) => (B.mcp.includes(k) ? yes('Added') : act('mcp', k, `Add to ${n}`, 'line'));
 const SETS = {
-  general: ['General', 'sliders-horizontal', () => `<div class="card set">${change('hotkey', 'Shortcuts', `Hold ${kbd()} and speak. Double-tap to go hands-free.`)}${change('mics', 'Microphone', micName())}${change('langs', 'Language', LANGS[B.settings.language][0])}
+  general: ['General', 'sliders-horizontal', () => `<div class="card set">${change('hotkey', 'Shortcuts', `Hold ${kbd()} and speak. Double-tap to go hands-free.`)}${change('mics', 'Microphone', micName())}${change('langs', 'Language', langName())}
     ${pick('theme', 'Theme', THEMES[B.settings.theme][0], THEMES[B.settings.theme][1])}${pick('zoom', 'Zoom', B.settings.zoom + '%', '', 'Make text and controls bigger or smaller')}</div>`],
+  languages: ['Languages', 'languages', () => {
+    const on = B.settings.languages, all = [HINGLISH, ...B.languages], q = ui.langq.trim().toLowerCase();
+    const hit = all.filter((l) => !q || `${l.name} ${l.own}`.toLowerCase().includes(q)), mine = q ? [] : on.map(lang), rest = hit.filter((l) => q || !on.includes(l.id));
+    return `<p class="lead">Turn on the languages you speak. Each one is a small download that then works without the internet.</p>
+    <div class="card set">${row2('Dictate in', B.settings.language === 'detect' ? 'Listens for any language you turned on, except Hinglish' : detectable() ? 'Or let Open Wispr notice which one you’re speaking' : 'Turn on two or more below to switch between them', `<button class="sel" data-a="langs" aria-haspopup="menu" aria-label="Dictate in"><span>${langName()}</span>${icon('chevron-down')}</button>`)}</div>
+    <label class="lq">${icon('search')}<input id="langq" type="search" placeholder="Search ${all.length} languages and variants" value="${esc(ui.langq)}" data-i="langq" aria-label="Search languages"></label>
+    ${mine.length ? `<h2>Turned on</h2><div class="card set langs">${mine.map(langRow).join('')}</div><h2>All languages</h2>` : ''}<div class="card set langs">${rest.map(langRow).join('') || '<div class="r"><div>No language by that name</div></div>'}</div>`;
+  }],
   system: ['System', 'laptop', () => `<h2 style="margin-top:0">App settings</h2><div class="card set">${sw('launch_at_login', 'Launch app at login')}${sw('show_bar', 'Show Flow Bar at all times')}${pick('bar_position', 'Flow Bar position', { bottom: 'Bottom', left: 'Left', right: 'Right' }[B.settings.bar_position], '', 'You can also drag it')}${sw('show_dock', 'Show app in dock')}</div>
     <h2>Sound</h2><div class="card set">${sw('sounds', 'Dictation and notification sounds')}${sw('mute_while_dictating', 'Mute all audio while dictating', 'Off means your music plays on, untouched.')}</div>
     <h2>Notifications</h2><div class="card set">${sw('suggestions', 'Suggestions', 'Friendly tips above the Flow Bar, once in a while.')}${sw('announcements', 'Announcements', 'New features or capabilities')}${sw('milestones', 'Milestones', 'Word-count milestones and streaks')}${row2('Preview', 'See what a tip looks like', act('card', 'tip', 'Show a tip'))}</div>
@@ -252,18 +259,24 @@ const SETS = {
   mcp: ['MCP', 'mcp', () => `<p class="lead">Let your favorite AI apps read your meeting notes, so you can ask about them. The Open Wispr MCP has no access to your dictations.</p>
     ${app(mark(path('claude'), '#d97757'), 'Claude', 'Allow Claude to access your meeting notes', mcpBtn('claude', 'Claude'))}${app(mark(path('openai'), '#fff', '#111'), 'ChatGPT Codex', 'Allow Codex to access your meeting notes', mcpBtn('codex', 'Codex'))}${app(mark(path('googlegemini'), '#fff', '#3b7cf5'), 'Gemini CLI', 'Allow Gemini CLI to access your meeting notes', mcpBtn('gemini', 'Gemini'))}${app(mark(path('cursor'), '#14120b'), 'Cursor', 'Allow Cursor to access your meeting notes', mcpBtn('cursor', 'Cursor'))}
     <h2>All other apps:</h2><div class="card steps"><div>1. Copy this configuration <button class="btn line" data-a="copy" data-t="${esc(B.mcpConfig)}">${icon('copy')}Copy</button></div><pre>${esc(B.mcpConfig)}</pre><div>2. Add it to your AI app’s MCP settings</div><div>3. Restart that app and ask about your meetings</div></div>`],
-  models: ['Speech models', 'audio-lines', () => `<div class="card set">${B.models.map(modelRow).join('')}</div>`],
+  models: ['Speech models', 'audio-lines', () => `<div class="card set">${B.models.filter((m) => m.id === 'hinglish' || m.installed || m.installing || ui.progress[m.id]).map(modelRow).join('')}</div><p class="hint">Other languages download by themselves when you turn them on in <button class="link strong" data-a="settings" data-v="languages">Languages</button>.</p>`],
   account: ['Account', 'circle-user-round', () => `<div class="card set"><div class="r"><div>Name<p>Used to greet you. There is no online account.</p></div><input type="text" id="name" value="${esc(B.settings.name)}" maxlength="40" aria-label="Name" data-i="name"></div></div>`],
   team: ['Team', 'users', () => `<div class="card set">${row2('Share your words', 'Saves your dictionary and snippets as one file in Downloads, ready to send to teammates', '<button class="btn soft" data-a="export">Export</button>')}${row2('Add a teammate’s words', 'Adds their file to yours. Nothing you have is replaced.', '<button class="btn soft" data-a="importteam">Import</button>')}</div>`],
-  plans: ['Plans and Billing', 'credit-card', () => `<div class="card plan"><div class="big serif">Free, for everyone</div><p>Unlimited words, every feature, no account. Open Wispr is open source and runs on your Mac, so there is nothing to bill.</p><ul>${['Unlimited dictation', 'English, Hindi and Hinglish', 'Notetaker, snippets and styles', 'MCP and vibe coding'].map((x) => `<li>${icon('check')}${x}</li>`).join('')}</ul><div><button class="btn" data-a="star">${icon('star')}Star on GitHub</button><button class="btn soft" data-a="link" data-v="contribute">Contribute</button></div></div>`],
+  plans: ['Plans and Billing', 'credit-card', () => `<div class="card plan"><div class="big serif">Free, for everyone</div><p>Unlimited words, every feature, no account. Open Wispr is open source and runs on your Mac, so there is nothing to bill.</p><ul>${['Unlimited dictation', 'Hinglish, English, Hindi and dozens more', 'Notetaker, snippets and styles', 'MCP and vibe coding'].map((x) => `<li>${icon('check')}${x}</li>`).join('')}</ul><div><button class="btn" data-a="star">${icon('star')}Star on GitHub</button><button class="btn soft" data-a="link" data-v="contribute">Contribute</button></div></div>`],
   privacy: ['Data and Privacy', 'shield-check', () => `<div class="card set"><div class="r"><div>Everything stays on this Mac<p>Audio and text are never uploaded. The internet is used only to download a speech model or when you check for updates.</p></div></div>${pick('keep_audio_days', 'Keep recordings', KEEP[B.settings.keep_audio_days] || B.settings.keep_audio_days + ' days', '', 'For playback, retry and recovering dismissed dictations')}
     <div class="r"><div>Delete dictation history<p>Removes every dictation and recording. Notes and snippets stay.</p></div><button class="btn bad" data-a="wipe">Delete all</button></div></div>`],
 };
 const perm = (id, t, p, ok) => `<div class="r"><div>${t}<p>${p}</p></div>${ok ? `<span style="color:var(--mint);display:flex;gap:6px;font-weight:500">${icon('check')}Allowed</span>` : `<button class="btn" data-a="step" data-v="${id}">Allow</button>`}</div>`;
+const needed = (id) => (id === 'tinylid' ? B.settings.language === 'detect' : B.settings.languages.some((l) => lang(l).pack === id));
+function langRow(l) {
+  const m = model(l.pack), p = ui.progress[l.pack], on = B.settings.languages.includes(l.id), only = on && B.settings.languages.length === 1;
+  const state = !on ? size(m.download) : p || m.installing ? label(p) : m.installed ? (l.id === B.settings.language ? 'In use' : 'Ready') : `<button class="link strong" data-a="mget" data-v="${l.pack}">Download ${size(m.download)}</button>`;
+  return `<div class="r"><div>${esc(l.name)}<p dir="auto">${esc(l.own)}</p></div><span class="st" data-s="${l.pack}">${!on && m.installed ? 'Downloaded' : state}</span><button class="sw" role="switch" aria-checked="${on}" aria-label="${esc(l.name)}" ${only ? 'disabled title="Keep at least one language on"' : ''} data-a="lang" data-v="${l.id}"></button></div>`;
+}
 function modelRow(m) {
-  const p = ui.progress[m.id], using = m.id === activeModel();
+  const p = ui.progress[m.id], using = needed(m.id);
   return `<div class="r"><div>${esc(m.name)} ${using ? '<span class="beta">In use</span>' : ''}<p>${esc(m.about)}</p><p style="font-size:12px;color:var(--mute)">${esc(m.source)}</p>${p ? `<div class="prog" style="margin:10px 0 0"><i data-p="${m.id}" style="width:${p.progress * 100}%"></i></div>` : ''}</div>
-    ${p || m.installing ? `<span data-s="${m.id}" style="color:var(--mute);font-size:12.5px">${label(p)}</span><button class="btn soft" data-a="mcancel" data-v="${m.id}">Cancel</button>` : m.installed ? `<button class="btn soft" data-a="mdel" data-v="${m.id}">Remove</button>` : `<button class="btn" data-a="mget" data-v="${m.id}">${icon('download')}${size(m.download)}</button>`}</div>`;
+    ${p || m.installing ? `<span data-s="${m.id}" style="color:var(--mute);font-size:12.5px">${label(p)}</span><button class="btn soft" data-a="mcancel" data-v="${m.id}">Cancel</button>` : m.installed && using && m.id !== 'hinglish' ? '' : m.installed ? `<button class="btn soft" data-a="mdel" data-v="${m.id}">Remove</button>` : `<button class="btn" data-a="mget" data-v="${m.id}">${icon('download')}${size(m.download)}</button>`}</div>`;
 }
 const label = (p) => (p ? `${p.stage} ${p.progress ? Math.round(p.progress * 100) + '%' : ''}` : 'Starting');
 function settings(sec) {
@@ -272,12 +285,12 @@ function settings(sec) {
   const hit = (k) => (SETS[k][0] + SETS[k][2]().replace(/<[^>]+>/g, ' ')).toLowerCase().includes(ui.setq.toLowerCase());
   const link = (k) => (hit(k) ? `<button class="nav" data-a="settings" data-v="${k}" ${ui.set === k ? 'aria-current="page"' : ''}>${icon(SETS[k][1])}${SETS[k][0]}</button>` : '');
   $('#layer').innerHTML = `<div class="shade ${sec ? '' : 'still'}" data-a="close" style="${$('.modal') ? 'animation:none' : ''}"><div class="modal" role="dialog" aria-modal="true" aria-label="Settings"><aside><label class="q">${icon('search')}<input id="sq" placeholder="Search settings" value="${esc(ui.setq)}" data-i="setq"></label>
-    <div class="label">Settings</div>${['general', 'system', 'notetaker', 'code', 'connectors', 'mcp', 'models'].map(link).join('')}<hr style="margin-top:14px"><div class="label">Account</div>${['account', 'team', 'plans', 'privacy'].map(link).join('')}<div class="ver"><span>Open Wispr v${esc(B.version)}</span><button data-a="updates" aria-label="Check for updates" title="Check for updates">${icon('cloud-check')}</button></div></aside>
+    <div class="label">Settings</div>${['general', 'languages', 'system', 'notetaker', 'code', 'connectors', 'mcp', 'models'].map(link).join('')}<hr style="margin-top:14px"><div class="label">Account</div>${['account', 'team', 'plans', 'privacy'].map(link).join('')}<div class="ver"><span>Open Wispr v${esc(B.version)}</span><button data-a="updates" aria-label="Check for updates" title="Check for updates">${icon('cloud-check')}</button></div></aside>
     <section><h1>${SETS[ui.set][0]}</h1>${SETS[ui.set][2]()}</section></div></div>`;
   $('.modal section').scrollTop = y;
   if (id && $('#layer #' + id)) { const e = $('#layer #' + id); e.focus(); e.setSelectionRange?.(e.value.length, e.value.length); }
 }
-const close = () => { if ($('.pop')) return unpop(); $('#layer').innerHTML = ''; ui.setq = ''; };
+const close = () => { if ($('.pop')) return unpop(); $('#layer').innerHTML = ''; ui.setq = ui.langq = ''; };
 
 /* ---------- popovers and dialogs ---------- */
 function unpop() { $('.pop')?.remove(); document.querySelectorAll('[aria-expanded=true]').forEach((e) => e.removeAttribute('aria-expanded')); }
@@ -370,7 +383,16 @@ const A = {
   dropnote: (d) => dialog('Delete this note?', '<p>This can’t be undone.</p>', 'Delete', async () => { await call('delete_note', { kind: d.v, id: +d.id }); render(); }, 1),
   hotkey: (d, el) => pop(el, B.keys.map((k) => ({ t: `${k.symbol} ${k.label}`, on: k.id === B.settings.hotkey, do: () => save({ hotkey: k.id }) })), 'Hold this key to dictate'),
   mics: async (d, el) => { Object.assign(B, await call('boot')); pop(el, [{ t: 'Recommended', p: B.autoMic ? esc(B.autoMic.name) + ', keeps music at full quality' : '', on: B.settings.mic === 'auto', do: () => save({ mic: 'auto' }) }, ...B.mics.map((m) => ({ t: esc(m.name), p: m.kind === 'bluetooth' ? 'Lowers music quality while you dictate' : '', on: B.settings.mic === m.uid, do: () => save({ mic: m.uid }) }))]); },
-  langs: (d, el) => pop(el, Object.entries(LANGS).map(([k, [t, p]]) => ({ t, p, on: k === B.settings.language, do: async () => { await save({ language: k }); if (!model(activeModel()).installed) settings('models'); } }))),
+  langs: (d, el) => pop(el, [...(detectable() ? [{ t: 'Detect automatically', p: 'Any language you turned on, except Hinglish', id: 'detect' }] : []), ...B.settings.languages.map((id) => ({ t: lang(id).name, p: lang(id).own, id }))]
+    .map((x) => ({ ...x, on: x.id === B.settings.language, do: async () => { await save({ language: x.id }); if (x.id === 'hinglish' && !model('hinglish').installed) settings('models'); } }))
+    .concat(ui.set === 'languages' && $('.modal') ? [] : [{ t: 'More languages…', icon: 'languages', do: () => settings('languages') }])),
+  lang: async (d) => {
+    const on = B.settings.languages, off = on.includes(d.v), next = off ? on.filter((x) => x !== d.v) : [...on, d.v];
+    const left = next.filter((x) => x !== 'hinglish'), use = B.settings.language;
+    // Turning off the language in use moves to another one; turning on a second one doesn't change what's used.
+    await save({ languages: next, ...(use === d.v || (use === 'detect' && left.length < 2) ? { language: left[0] || next[0] } : {}) });
+    if (!off && d.v === 'hinglish' && !model('hinglish').installed) settings('models');
+  },
   pickset: (d, el) => pop(el, d.v === 'theme' ? opts('theme', THEMES) : d.v === 'zoom' ? opts('zoom', { 80: '80%', 90: '90%', 100: '100%', 110: '110%', 125: '125%' }) : d.v === 'bar_position' ? opts('bar_position', { bottom: 'Bottom', left: 'Left', right: 'Right' }) : opts('keep_audio_days', KEEP)),
   link: (d) => call('open_link', { name: d.v }), star: () => call('star'), card: (d) => call('show_card', { kind: d.v }), updates: () => call('check_updates'), calendar: () => call('connect_calendar'),
   uncal: () => save({ calendar: false, next_meeting_in_bar: false }), cleanuptab: () => { ui.tab = 'cleanup'; close(); go('style'); },
@@ -407,6 +429,7 @@ document.addEventListener('input', (e) => {
   const d = e.target.dataset, v = e.target.value;
   if (d.i === 'find') { ui.find = v; wait('find', render, 120); }
   if (d.i === 'q') { ui.q = v; wait('q', render, 80); }
+  if (d.i === 'langq') { ui.langq = v; settings(); }
   if (d.i === 'setq') { ui.setq = v; settings(); }
   if (d.i === 'name') wait('name', () => { if (v.trim()) { call('set_settings', { patch: { name: v.trim() } }); B.settings.name = v.trim(); render(); } }, 400);
   if (d.i === 'note') {
@@ -426,7 +449,7 @@ document.addEventListener('mouseover', (e) => {
   if (c && e.target.dataset.tip) c.insertAdjacentHTML('beforeend', `<div class="tip" style="left:${e.target.dataset.px}%;top:${e.target.dataset.py}%">${esc(e.target.dataset.tip)}</div>`);
 });
 
-const setup = createSetup({ $, esc, icon, LOGO, call, save, sw: (...a) => sw(...a), size, key, model, activeModel, state: () => B, progress: () => ui.progress });
+const setup = createSetup({ $, esc, icon, LOGO, call, save, sw: (...a) => sw(...a), size, key, model, activeModel, lang, state: () => B, progress: () => ui.progress });
 
 /* ---------- start ---------- */
 async function refresh() {
@@ -453,7 +476,7 @@ listen('model', async (e) => {
   if (p.stage === 'done') { delete ui.progress[p.id]; if (p.error) toast(p.error); await refresh(); setup.draw(); if ($('.modal')) settings(); return; }
   const fresh = !ui.progress[p.id]; ui.progress[p.id] = p; setup.progress(p);
   const bar = $(`[data-p="${p.id}"]`);
-  if (bar && !fresh) { bar.style.width = p.progress * 100 + '%'; $(`[data-s="${p.id}"]`).textContent = label(p); } else if ($('.modal') && ui.set === 'models') settings();
+  if (!fresh && (bar || ui.set === 'languages')) { if (bar) bar.style.width = p.progress * 100 + '%'; document.querySelectorAll(`.st[data-s="${p.id}"]`).forEach((e) => { if (e.nextElementSibling.ariaChecked === 'true') e.textContent = label(p); }); const m = $(`span[data-s="${p.id}"]:not(.st)`); if (m) m.textContent = label(p); } else if ($('.modal') && ['models', 'languages'].includes(ui.set)) settings();
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
 addEventListener('focus', refresh);

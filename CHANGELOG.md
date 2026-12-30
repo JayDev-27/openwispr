@@ -2,6 +2,15 @@
 
 Notable changes to Open Wispr. Versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+- Fixed: some apps got the text and still showed the "No text box selected" card
+- English and Hindi now use TinyASR, a download of about 35 MB instead of 0.6 GB
+- Dozens more languages and regional variants. Turn on the ones you speak in Settings → Languages, and switch from there or the menu bar
+- "Detect automatically" listens for any language you turned on, except Hinglish
+- Hinglish works as before
+- The old English and Hindi model is no longer used. Remove it in Settings → Speech models to free the space
+
 ## [0.1.3] - 2026-12-24
 
 - Smart lists: "number 1, … number 2, …" becomes (1), (2), and points such as "first point, … next point, …" or "in bullet points: …" become bullets

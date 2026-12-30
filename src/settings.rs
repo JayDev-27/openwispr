@@ -7,8 +7,10 @@ pub struct Settings {
     pub name: String,
     pub hotkey: String,
     pub mic: String,
-    /// "en" | "hi" | "hinglish"
+    /// The one in use: "hinglish", an id from `langs`, or "detect" for any enabled one.
     pub language: String,
+    /// The ones the user picked to switch between.
+    pub languages: Vec<String>,
     pub theme: String,
     pub zoom: u32,
     pub launch_at_login: bool,
@@ -66,6 +68,7 @@ impl Default for Settings {
             hotkey: "right_option".into(),
             mic: "auto".into(),
             language: "hinglish".into(),
+            languages: vec![],
             theme: "dark".into(),
             zoom: 100,
             launch_at_login: false,
@@ -107,10 +110,25 @@ impl Default for Settings {
         }
     }
 }
+impl Settings {
+    /// Drop unknown languages, keep the one in use enabled, and detect only when there are two to choose from.
+    pub fn check_languages(&mut self) {
+        let known = |l: &str| l == "hinglish" || crate::langs::find(l).is_some();
+        let mut seen = vec![];
+        self.languages.retain(|l| known(l) && !seen.contains(l) && { seen.push(l.clone()); true });
+        let detect = self.language == crate::engine::DETECT;
+        if detect && self.detectable() >= 2 { return; }
+        if detect || !known(&self.language) { self.language = self.languages.first().cloned().unwrap_or_else(|| "hinglish".into()); }
+        if !self.languages.contains(&self.language) { self.languages.push(self.language.clone()); }
+    }
+    /// Hinglish has its own model, so it takes no part in detection.
+    pub fn detectable(&self) -> usize { self.languages.iter().filter(|l| *l != "hinglish").count() }
+}
 fn file() -> std::path::PathBuf { crate::models::data_dir().join("settings.json") }
 pub fn load() -> Settings {
     let mut s: Settings = std::fs::read(file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     if s.language == "auto" { s.language = "hi".into(); } // 0.1.1 and earlier had a separate "English · Hindi"
+    s.check_languages();
     if s.name.is_empty() { s.name = crate::native::first_name(); }
     s
 }
@@ -142,3 +160,22 @@ pub fn tags_files(bundle: &str) -> bool { has(bundle, TAGGERS) }
 pub fn hides_focus(bundle: &str) -> bool { is_editor(bundle) || has(bundle, &["kitty", "alacritty", "wezterm", "ghostty", "warp", "hyper", "sublimetext", "emacs", "com.microsoft.rdc", "parallels", "vmware", "utmapp"]) }
 /// Apps where a surprise card could end up on a shared screen.
 pub fn presenting(bundle: &str) -> bool { has(bundle, &["zoom", "teams", "webex", "facetime", "keynote", "powerpoint", "quicktime", "obsproject"]) }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn with(language: &str, languages: &[&str]) -> (String, Vec<String>) {
+        let mut s = Settings { language: language.into(), languages: languages.iter().map(|l| l.to_string()).collect(), ..Default::default() };
+        s.check_languages();
+        (s.language, s.languages)
+    }
+    #[test]
+    fn languages_stay_sensible() {
+        let r = |a: &str, b: &[&str]| (a.to_string(), b.iter().map(|l| l.to_string()).collect::<Vec<_>>());
+        assert_eq!(with("hi", &[]), r("hi", &["hi"])); // settings from 0.1.3
+        assert_eq!(with("hinglish", &[]), r("hinglish", &["hinglish"]));
+        assert_eq!(with("fr", &["en", "en", "xx"]), r("fr", &["en", "fr"]));
+        assert_eq!(with("detect", &["en", "hi"]), r("detect", &["en", "hi"]));
+        assert_eq!(with("detect", &["hinglish", "en"]), r("hinglish", &["hinglish", "en"]));
+    }
+}

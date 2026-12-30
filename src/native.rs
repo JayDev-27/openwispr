@@ -1,9 +1,12 @@
 //! Small macOS services: permissions, frontmost app, paste, sounds, login item.
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool};
-use objc2::{class, msg_send};
-use objc2_foundation::NSString;
+use objc2::runtime::ProtocolObject;
+use objc2::{class, define_class, msg_send, AnyThread, DefinedClass};
+use objc2_app_kit::{NSPasteboard, NSPasteboardItem, NSPasteboardItemDataProvider, NSPasteboardWriting};
+use objc2_foundation::{NSArray, NSObject, NSObjectProtocol, NSString};
 use std::ffi::{c_char, c_int, c_void};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 extern "C" {
     fn AXIsProcessTrusted() -> bool;
@@ -18,6 +21,11 @@ pub fn ram_gb() -> u64 {
     let (mut v, mut l) = (0u64, 8usize);
     unsafe { sysctlbyname(c"hw.memsize".as_ptr(), &mut v as *mut u64 as *mut c_void, &mut l, std::ptr::null_mut(), 0) };
     v >> 30
+}
+pub fn fast_cores() -> usize {
+    let (mut v, mut l) = (0u32, 4usize);
+    unsafe { sysctlbyname(c"hw.perflevel0.physicalcpu".as_ptr(), &mut v as *mut u32 as *mut c_void, &mut l, std::ptr::null_mut(), 0) };
+    v as usize
 }
 pub fn first_name() -> String {
     extern "C" { fn NSFullUserName() -> *mut NSString; }
@@ -91,7 +99,7 @@ pub enum Spot {
     Text,
     /// Nothing here takes text, so don't paste at all.
     Nowhere,
-    /// The app won't say, or a web page has focus. Pasting is harmless and may still work.
+    /// The app won't say, or a web page has focus. Paste, then see whether the app took it.
     Unsure,
 }
 fn judge(role: Option<&str>, takes_text: bool) -> Spot {
@@ -218,18 +226,52 @@ pub fn copy(text: &str) {
     }
 }
 
+const PLAIN: &str = "public.utf8-plain-text";
+/// Set once another app has taken the text of the latest `paste` off the clipboard.
+static TAKEN: AtomicBool = AtomicBool::new(false);
+pub fn taken() -> bool { TAKEN.load(Ordering::Acquire) }
+
+define_class!(
+    /// Hands over the dictated text only when an app asks for it, which tells us the paste landed.
+    #[unsafe(super(NSObject))]
+    #[name = "OpenWisprPromise"]
+    #[ivars = String]
+    struct Promise;
+    unsafe impl NSObjectProtocol for Promise {}
+    unsafe impl NSPasteboardItemDataProvider for Promise {
+        #[unsafe(method(pasteboard:item:provideDataForType:))]
+        fn provide(&self, _pb: Option<&NSPasteboard>, item: &NSPasteboardItem, kind: &NSString) {
+            item.setString_forType(&NSString::from_str(self.ivars()), kind);
+            TAKEN.store(true, Ordering::Release);
+        }
+    }
+);
+/// Put `text` on a clipboard as a promise, marked so clipboard managers don't record it.
+fn promise(pb: &NSPasteboard, text: &str) -> bool {
+    let p = Promise::alloc().set_ivars(text.to_string());
+    let p: Retained<Promise> = unsafe { msg_send![super(p), init] };
+    let item = NSPasteboardItem::new();
+    item.setDataProvider_forTypes(ProtocolObject::from_ref(&*p), &NSArray::from_retained_slice(&[NSString::from_str(PLAIN)]));
+    for t in PRIVATE { item.setString_forType(&NSString::from_str(""), &NSString::from_str(t)); }
+    pb.clearContents();
+    pb.writeObjects(&NSArray::from_retained_slice(&[ProtocolObject::<dyn NSPasteboardWriting>::from_retained(item)]))
+}
+
+/// Ask clipboard managers not to record this.
+const PRIVATE: [&str; 2] = ["org.nspasteboard.TransientType", "org.nspasteboard.ConcealedType"];
 thread_local! { static PENDING: std::cell::RefCell<Option<(Saved, isize)>> = const { std::cell::RefCell::new(None) }; }
 
 /// Main thread. Paste into the focused app. Call `paste_done` shortly after to restore the clipboard.
-pub fn paste(text: &str) {
+/// With `watch`, `taken` then says whether an app took the text.
+pub fn paste(text: &str, watch: bool) {
     unsafe {
         let pb = board();
         // If a previous paste hasn't been restored yet, keep the user's original clipboard.
         let saved = PENDING.take().map(|p| p.0).unwrap_or_else(|| snapshot(&pb));
-        copy(text);
-        // Ask clipboard managers not to record this.
-        for t in ["org.nspasteboard.TransientType", "org.nspasteboard.ConcealedType"] {
-            let _: Bool = msg_send![&pb, setString: &*NSString::from_str(""), forType: &*NSString::from_str(t)];
+        TAKEN.store(false, Ordering::Release);
+        if !watch || !promise(&NSPasteboard::generalPasteboard(), text) {
+            copy(text);
+            for t in PRIVATE { let _: Bool = msg_send![&pb, setString: &*NSString::from_str(""), forType: &*NSString::from_str(t)]; }
         }
         let n: isize = msg_send![&pb, changeCount];
         PENDING.set(Some((saved, n)));
@@ -256,6 +298,19 @@ pub fn paste_done() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn knows_when_a_paste_was_taken() {
+        let pb = NSPasteboard::pasteboardWithUniqueName();
+        TAKEN.store(false, Ordering::Release);
+        assert!(promise(&pb, "नमस्ते 👋"));
+        let n = pb.changeCount();
+        assert!(pb.types().is_some_and(|t| t.len() >= 3)); // looking at what's there isn't taking it
+        assert!(!taken());
+        assert_eq!(pb.stringForType(&NSString::from_str(PLAIN)).unwrap().to_string(), "नमस्ते 👋");
+        assert!(taken());
+        assert_eq!(pb.changeCount(), n); // or the user's clipboard would never be put back
+        let _: () = unsafe { msg_send![&pb, releaseGlobally] };
+    }
     #[test]
     fn finds_text_boxes() {
         assert_eq!(judge(Some("AXTextArea"), true), Spot::Text);

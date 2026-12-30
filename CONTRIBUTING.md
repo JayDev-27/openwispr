@@ -39,7 +39,9 @@ macOS ties the Accessibility permission to the app's signature. The default ad-h
 | Path | What it does |
 | --- | --- |
 | `src/session.rs` | Recording, transcribing and typing, from key press to pasted text |
-| `src/engine.rs`, `src/models.rs` | Whisper, and downloading models |
+| `src/engine.rs`, `src/models.rs` | Whisper and TinyASR, and downloading models |
+| `src/langs.rs` | The languages on offer, and which download each one needs |
+| `vendor/tinyasr` | TinyASR's source, kept as published |
 | `src/audio.rs` | Microphone capture |
 | `src/hotkey.rs` | Global shortcuts |
 | `src/bar.rs` | The Flow Bar |
